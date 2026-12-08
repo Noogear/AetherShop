@@ -1,0 +1,6 @@
+title: '<lang:ui-dialogs.emc-search.title>'
+options: {after-action: close}
+inputs:
+  query: {label: '<lang:ui-dialogs.emc-search.query>'}
+"yes": {label: '<lang:ui-dialogs.common.search>', actions: ['call: shop:submit']}
+"no": {label: '<lang:ui-dialogs.common.cancel>'}

@@ -7,7 +7,7 @@ import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.EconomyReports;
 import com.aether.economy.pricing.PricingEngineSPI;
 import com.aether.gui.reactive.SlotSubscriptionBus;
-import com.aether.loop.TickWheel;
+import com.aether.loop.ShardedEventLoop;
 import com.aether.protection.ProtectionService;
 import com.aether.protection.RegionQuotaService;
 import com.aether.runtime.notify.BatchedPlayerNotifier;
@@ -33,7 +33,7 @@ import com.aether.shop.plugin.ui.AdminShopEditor;
 import com.aether.shop.plugin.ui.SellBasketService;
 import com.aether.shop.plugin.ui.ShopMenus;
 import com.aether.shop.plugin.ui.WorthPacketOverlay;
-import com.aether.text.AetherText;
+import com.aether.text.TagArgs;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.ServicePriority;
@@ -64,8 +64,7 @@ public final class AetherShopPlugin extends JavaPlugin {
             "shops/demo_black_market.yml"
     );
 
-    private final TickWheel tickWheel = new TickWheel();
-    private final Object wheelLock = new Object();
+    private @Nullable ShardedEventLoop expiryLoop;
 
     private @Nullable ShopDatabase database;
     private @Nullable ShopMessages shopMessages;
@@ -83,9 +82,9 @@ public final class AetherShopPlugin extends JavaPlugin {
     private @Nullable SellBasketService sellBasketService;
     private @Nullable AdminShopEditor adminEditor;
     private @Nullable ShopMenus shopMenus;
+    private @Nullable com.aether.shop.plugin.ui.ShopDialogHost dialogs;
     private @Nullable AutoCloseable placeholderHandle;
 
-    private @Nullable ScheduledTask wheelTask;
     private @Nullable ScheduledTask flushTask;
     private @Nullable ScheduledTask rotationTask;
     private @Nullable ScheduledTask emaSampleTask;
@@ -98,6 +97,8 @@ public final class AetherShopPlugin extends JavaPlugin {
             Path dataDir = getDataFolder().toPath();
             ShopPluginConfig config = ShopPluginConfig.load(dataDir.resolve("config.yml"));
             this.shopMessages = new ShopMessages(this);
+            this.dialogs = new com.aether.shop.plugin.ui.ShopDialogHost(this, shopMessages.bundle());
+            this.dialogs.reload();
             Action.Registry shopActions = ShopActionRegistry.create(
                     () -> this.marketService, () -> this.shopMenus);
 
@@ -126,10 +127,13 @@ public final class AetherShopPlugin extends JavaPlugin {
             // 5. 2PC Anti-Dupe Transaction Pipeline
             this.transactionPipeline = new TransactionPipeline(this, marketService, escrowService, shopMessages, this::resolveLedger);
 
-            // 6. BuyOrders & AuctionHouse sharing one O(1) TickWheel expiry driver
+            // 6. BuyOrders & AuctionHouse sharing one idle-parking Netty MPSC expiry shard (zero 20Hz polling)
+            this.expiryLoop = new ShardedEventLoop(0, 1, "AetherShop-Expiry", null,
+                    ex -> getLogger().warning("Expiry task error: " + ex.getMessage()));
+            this.expiryLoop.start();
             this.buyOrderService = new BuyOrderService(
                     database, escrowService, transactionPipeline.gate(),
-                    tickWheel, wheelLock, config, this::resolveLedger
+                    expiryLoop, config, this::resolveLedger
             );
             this.buyOrderService.setOnBookChanged(marketService::rebuildWorthSnapshot);
             this.buyOrderService.setFillNotifier((buyerUuid, qtyFilled) -> {
@@ -143,7 +147,7 @@ public final class AetherShopPlugin extends JavaPlugin {
 
             this.auctionHouseService = new AuctionHouseService(
                     database, escrowService, transactionPipeline.gate(),
-                    tickWheel, wheelLock, config, this::resolveLedger
+                    expiryLoop, config, this::resolveLedger
             );
             this.auctionHouseService.setNotifier(new AuctionHouseService.AuctionNotifier() {
                 @Override
@@ -182,10 +186,13 @@ public final class AetherShopPlugin extends JavaPlugin {
                             sb.append(val > 0 ? "<green>+" : "<red>-")
                               .append(sym).append(MoneyMath128.formatMinor(Math.abs(val), scale));
                         });
-                        owner.sendMessage(AetherText.render(
-                                "<aqua>[箱子商店汇总] <gray>刚刚成交 <white>" + batch.tradeCount().get()
-                                + " <gray>笔 (<white>" + batch.totalItems().get() + " <gray>件) | 净变动: " + sb
-                        ));
+                        if (shopMessages != null) {
+                            shopMessages.send(owner, "notify.pshop-digest", TagArgs.of(
+                                    "trades", batch.tradeCount().get(),
+                                    "items", batch.totalItems().get(),
+                                    TagArgs.parsed("net", sb.toString())
+                            ));
+                        }
                     }
             );
             this.ownerNotifier.start(200L); // 10-second batched digest
@@ -194,7 +201,7 @@ public final class AetherShopPlugin extends JavaPlugin {
                     this, database, escrowService, transactionPipeline.gate(),
                     config, this::resolveLedger, protection, quotaService, ownerNotifier
             );
-            PlayerShopListener pshopListener = new PlayerShopListener(this, playerShopService, marketService, this::resolveLedger);
+            PlayerShopListener pshopListener = new PlayerShopListener(this, playerShopService, marketService, shopMessages, dialogs, this::resolveLedger);
             this.hologramManager = new PlayerShopHologramManager(
                     this, config.playerShopHologramViewDistance(), shopMessages, this::resolveLedger, pshopListener::onHologramInteract
             );
@@ -221,11 +228,11 @@ public final class AetherShopPlugin extends JavaPlugin {
             this.sellBasketService = new SellBasketService(
                     this, marketService, transactionPipeline, buyOrderService, escrowService, worthOverlay, shopMessages, this::resolveLedger
             );
-            this.adminEditor = new AdminShopEditor(this, dataDir, marketService, shopMessages, this::reloadPlugin);
+            this.adminEditor = new AdminShopEditor(this, dataDir, marketService, shopMessages, dialogs, this::reloadPlugin);
             this.shopMenus = new ShopMenus(
                     this, marketService, transactionPipeline, playerShopService,
                     auctionHouseService, buyOrderService, escrowService,
-                    sellBasketService, adminEditor, subscriptionBus, shopMessages,
+                    sellBasketService, adminEditor, subscriptionBus, shopMessages, dialogs,
                     this::resolveLedger, this::resolveReports, this::reloadPlugin
             );
             getServer().getPluginManager().registerEvents(shopMenus, this);
@@ -237,17 +244,11 @@ public final class AetherShopPlugin extends JavaPlugin {
             new ShopCommands(
                     this, marketService, transactionPipeline, playerShopService,
                     auctionHouseService, buyOrderService, escrowService,
-                    sellBasketService, adminEditor, shopMenus,
+                    sellBasketService, adminEditor, shopMenus, shopMessages,
                     this::resolveLedger, this::reloadPlugin
             ).register();
 
-            // 10. Start single O(1) TickWheel pump, async state flush, rotation check, and 15m EMA sampler
-            this.wheelTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(this, _ -> {
-                synchronized (wheelLock) {
-                    tickWheel.advanceOneTick(ex -> getLogger().warning("TickWheel task error: " + ex.getMessage()));
-                }
-            }, 1L, 1L);
-
+            // 10. Start async state flush, rotation check, and 15m EMA sampler
             this.flushTask = Bukkit.getAsyncScheduler().runAtFixedRate(this, _ -> {
                 if (marketService != null) marketService.flushDirtyState();
             }, 5L, 5L, TimeUnit.SECONDS);
@@ -304,11 +305,19 @@ public final class AetherShopPlugin extends JavaPlugin {
             if (shopMessages != null) worthOverlay.refreshTemplates(shopMessages);
         }
         if (shopMenus != null) shopMenus.reloadMenus();
+        if (dialogs != null) dialogs.reload();
     }
 
     @Override
     public void onDisable() {
-        cancelTask(wheelTask);
+        if (dialogs != null) {
+            dialogs.close();
+            dialogs = null;
+        }
+        if (expiryLoop != null) {
+            expiryLoop.shutdown(2000L);
+            expiryLoop = null;
+        }
         cancelTask(flushTask);
         cancelTask(rotationTask);
         cancelTask(emaSampleTask);
@@ -347,6 +356,10 @@ public final class AetherShopPlugin extends JavaPlugin {
 
     private void saveDefaultResourcesIfMissing() {
         Path dataDir = getDataFolder().toPath();
+        for (String id : com.aether.shop.plugin.ui.ShopDialogHost.IDS) {
+            String resource = "dialogs/shop/" + id + ".yml";
+            if (!Files.exists(dataDir.resolve(resource))) saveResource(resource, false);
+        }
         for (String rel : DEFAULT_RESOURCES) {
             if (!Files.exists(dataDir.resolve(rel))) {
                 saveResource(rel, false);

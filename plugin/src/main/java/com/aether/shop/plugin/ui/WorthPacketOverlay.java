@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -44,15 +43,19 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
             "craftengine:id", "nexo:id", "oraxen:id", "aetherchests:profile", "aetherchests:chest_profile"
     };
 
+    private record OverlayTemplates(String worthLine, String badgeBuyOrder, String badgeContract) {}
+
+    private static final OverlayTemplates EMPTY_TEMPLATES = new OverlayTemplates("", "", "");
+
     private final MarketService market;
-    private final Set<UUID> activeViewers = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<UUID, Locale> activeViewerLocales = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Locale, OverlayTemplates> templatesByLocale = new ConcurrentHashMap<>();
+    private volatile @Nullable ShopMessages messages;
     private volatile @Nullable PacketListenerCommon registeredHandle;
     private volatile boolean enabled;
     private volatile java.util.function.Consumer<UUID> recipeSent = _ -> {};
     public void recipeSent(java.util.function.Consumer<UUID> callback) { recipeSent = callback; }
-    private volatile String worthTemplate = "<!italic><dark_gray>▸ <gray>回收参考: <gold>{unit}</gold> <dark_gray>(整组 <yellow>{stack}</yellow><dark_gray>){badges}";
-    private volatile String badgeBuyOrder = " <#fbbf24>[求购高价]";
-    private volatile String badgeContract = " <#f87171>[需求加成]";
+    private volatile OverlayTemplates defaultTemplates = EMPTY_TEMPLATES;
 
     public WorthPacketOverlay(MarketService market, @Nullable ShopMessages messages, boolean enabled) {
         super(PacketListenerPriority.NORMAL);
@@ -62,9 +65,20 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
     }
 
     public void refreshTemplates(ShopMessages messages) {
-        this.worthTemplate = messages.raw("overlay.worth-line", this.worthTemplate);
-        this.badgeBuyOrder = messages.raw("overlay.badge-buyorder", this.badgeBuyOrder);
-        this.badgeContract = messages.raw("overlay.badge-contract", this.badgeContract);
+        this.messages = messages;
+        this.defaultTemplates = loadTemplates(messages, null);
+        this.templatesByLocale.clear();
+        for (Locale loc : activeViewerLocales.values()) {
+            templatesByLocale.computeIfAbsent(loc, l -> loadTemplates(messages, l));
+        }
+    }
+
+    private static OverlayTemplates loadTemplates(ShopMessages messages, @Nullable Locale locale) {
+        return new OverlayTemplates(
+                messages.raw(locale, "overlay.worth-line", ""),
+                messages.raw(locale, "overlay.badge-buyorder", ""),
+                messages.raw(locale, "overlay.badge-contract", "")
+        );
     }
 
     public void register() {
@@ -79,8 +93,17 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
     }
 
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
-    public void attachViewer(UUID playerUuid) { if (playerUuid != null) activeViewers.add(playerUuid); }
-    public void detachViewer(UUID playerUuid) { if (playerUuid != null) activeViewers.remove(playerUuid); }
+    public void attachViewer(UUID playerUuid) { attachViewer(playerUuid, null); }
+    public void attachViewer(UUID playerUuid, @Nullable Locale locale) {
+        if (playerUuid == null) return;
+        ShopMessages msg = this.messages;
+        Locale eff = locale != null ? locale : (msg != null ? msg.bundle().defaultLocale() : Locale.ROOT);
+        if (msg != null && eff != Locale.ROOT) {
+            templatesByLocale.computeIfAbsent(eff, l -> loadTemplates(msg, l));
+        }
+        activeViewerLocales.put(playerUuid, eff);
+    }
+    public void detachViewer(UUID playerUuid) { if (playerUuid != null) activeViewerLocales.remove(playerUuid); }
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
@@ -89,11 +112,15 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
             if (recipeUser != null) recipeSent.accept(recipeUser.getUUID());
             return;
         }
-        if (!enabled || activeViewers.isEmpty()) return;
+        if (!enabled || activeViewerLocales.isEmpty()) return;
         var user = event.getUser();
         if (user == null) return;
         UUID uuid = user.getUUID();
-        if (uuid == null || !activeViewers.contains(uuid)) return;
+        if (uuid == null) return;
+        Locale viewerLocale = activeViewerLocales.get(uuid);
+        if (viewerLocale == null) return;
+        OverlayTemplates tpl = templatesByLocale.getOrDefault(viewerLocale, defaultTemplates);
+        if (tpl.worthLine().isEmpty()) return;
 
         var worth = market.worthIndex();
         Map<String, CachedWorthHint> matSnap = worth.materials();
@@ -105,7 +132,7 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
             WrapperPlayServerSetSlot packet = new WrapperPlayServerSetSlot(event);
             int slot = packet.getSlot();
             if (slot >= 45 && slot < 54) return;
-            ItemStack decorated = decorateIfSellable(packet.getItem(), matSnap, customSnap);
+            ItemStack decorated = decorateIfSellable(packet.getItem(), matSnap, customSnap, tpl);
             if (decorated != null) {
                 packet.setItem(decorated);
                 event.markForReEncode(true);
@@ -116,7 +143,7 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
             boolean changed = false;
             for (int i = 0; i < items.size(); i++) {
                 if (i >= 45 && i < 54) continue;
-                ItemStack decorated = decorateIfSellable(items.get(i), matSnap, customSnap);
+                ItemStack decorated = decorateIfSellable(items.get(i), matSnap, customSnap, tpl);
                 if (decorated != null) {
                     items.set(i, decorated);
                     changed = true;
@@ -129,7 +156,8 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
     private @Nullable ItemStack decorateIfSellable(
             @Nullable ItemStack item,
             Map<String, CachedWorthHint> matSnap,
-            Map<String, CachedWorthHint> customSnap
+            Map<String, CachedWorthHint> customSnap,
+            OverlayTemplates tpl
     ) {
         if (item == null || item.isEmpty() || item.getAmount() <= 0) return null;
         CachedWorthHint hint = resolveHintPureNetty(item, matSnap, customSnap);
@@ -140,10 +168,10 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
         String totalStr = hint.currencySymbol() + MoneyMath128.formatMinor(stackTotal, hint.scale());
 
         StringBuilder badge = new StringBuilder();
-        if (hint.buyOrderPreferred()) badge.append(badgeBuyOrder);
-        if (hint.hotContract()) badge.append(badgeContract);
+        if (hint.buyOrderPreferred()) badge.append(tpl.badgeBuyOrder());
+        if (hint.hotContract()) badge.append(tpl.badgeContract());
 
-        String raw = worthTemplate
+        String raw = tpl.worthLine()
                 .replace("{unit}", unitStr)
                 .replace("{stack}", totalStr)
                 .replace("{badges}", badge.toString());
@@ -221,7 +249,8 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
 
     @Override
     public void close() {
-        activeViewers.clear();
+        activeViewerLocales.clear();
+        templatesByLocale.clear();
         PacketListenerCommon handle = registeredHandle;
         registeredHandle = null;
         if (handle != null) {

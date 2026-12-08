@@ -1,0 +1,32 @@
+title: '<lang:ui-dialogs.create-auction.title>'
+options: {after-action: close}
+body:
+  item: {type: item, item-ref: '{item}'}
+  description: '<lang:ui-dialogs.create-auction.desc>'
+inputs:
+  mode:
+    type: single-option
+    label: '<lang:ui-dialogs.create-auction.mode>'
+    initial: BIN
+    options:
+      BIN: '<lang:ui-dialogs.create-auction.mode-bin>'
+      BID: '<lang:ui-dialogs.create-auction.mode-bid>'
+  price:
+    type: number-field
+    format: money
+    scale: '{scale}'
+    max: '{cap}'
+    label: '<lang:ui-dialogs.create-auction.price>'
+    initial: '1000'
+  buyout:
+    type: number-field
+    format: money
+    scale: '{scale}'
+    min: 0
+    max: '{cap}'
+    required: false
+    initial: '0'
+    label: '<lang:ui-dialogs.create-auction.buyout>'
+  hours: {type: number-field, format: integer, min: 1, max: 168, initial: '{hours}', label: '<lang:ui-dialogs.create-auction.hours>'}
+"yes": {label: '<lang:ui-dialogs.create-auction.confirm>', actions: ['call: shop:submit']}
+"no": {label: '<lang:ui-dialogs.common.cancel>'}

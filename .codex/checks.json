@@ -1,0 +1,14 @@
+{
+  "checks": [
+    {
+      "name": "engine tests",
+      "paths": ["api/*", "engine/*", "build.gradle.kts", "settings.gradle.kts", "gradle/*", "gradlew*"],
+      "command": [".\\gradlew.bat", "--console=plain", "--offline", ":engine:test"]
+    },
+    {
+      "name": "plugin tests",
+      "paths": ["api/*", "engine/*", "plugin/*", "build.gradle.kts", "settings.gradle.kts", "gradle/*", "gradlew*"],
+      "command": [".\\gradlew.bat", "--console=plain", "--offline", ":plugin:test"]
+    }
+  ]
+}

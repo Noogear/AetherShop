@@ -208,10 +208,10 @@ public record EmcCatalog(
         for (var atom : atoms.keySet()) categories.put(atom, "atoms");
         shops.put(SHOP, new ShopDsl.ShopSpec(
                 SHOP,
-                "<gradient:#38bdf8:#c084fc><bold>动态合成总目录</bold></gradient>",
+                "<lang:ui-menus.emc.hub-title>",
                 null, 6, Material.CRAFTING_TABLE,
                 null, Integer.MIN_VALUE,
-                List.of("<gray>自动推算全服原版与自定义合成产物", "<dark_gray>· 买卖实时双向联动底层原材料池"),
+                List.of("<lang:ui-menus.emc.hub-desc>"),
                 "emc_catalog", Map.of(), Collections.unmodifiableMap(derived)
         ));
 

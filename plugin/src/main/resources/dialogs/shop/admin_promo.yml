@@ -1,0 +1,13 @@
+title: '<lang:ui-dialogs.admin-promo.title>'
+permission: aethershop.admin
+options: {columns: 1, after-action: close}
+body:
+  details: '<lang:ui-dialogs.admin-promo.details>'
+inputs:
+  pct: {type: number-field, format: decimal, label: '<lang:ui-dialogs.admin-promo.pct>', initial: '{pct}', min: 0, max: 80}
+  hours: {type: number-field, format: integer, label: '<lang:ui-dialogs.admin-promo.hours>', initial: 4, min: 0, max: 2147483647}
+  label: {label: '<lang:ui-dialogs.admin-promo.label>', initial: '{label}', max-length: 32}
+buttons:
+  clear: {label: '<lang:ui-dialogs.admin-promo.clear>', validate: false, actions: ['call: shop:submit clear']}
+  submit: {label: '<lang:ui-dialogs.admin-promo.submit>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.cancel>'}

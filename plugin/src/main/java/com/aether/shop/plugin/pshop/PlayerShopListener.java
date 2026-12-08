@@ -8,18 +8,10 @@ import com.aether.economy.pricing.PricingEngineSPI;
 import com.aether.economy.pricing.PricingEngineSPI.MarginalItem;
 import com.aether.economy.pricing.PricingEngineSPI.TradeSide;
 import com.aether.economy.ledger.TxChannel;
+import com.aether.shop.plugin.config.ShopMessages;
 import com.aether.shop.plugin.util.ShopMath;
-import com.aether.text.AetherText;
-import com.aether.prompt.AetherDialogs;
-import com.aether.prompt.DialogAdapter;
-import com.aether.prompt.DialogAdapter.DialogOptions;
-import com.aether.prompt.DialogAdapter.FormField;
-import com.aether.prompt.DialogAdapter.NumberRangeField;
-import com.aether.prompt.DialogAdapter.QuickAction;
-import com.aether.prompt.DialogAdapter.SelectField;
-import com.aether.prompt.DialogAdapter.SelectOption;
-import com.aether.prompt.DialogAdapter.TextField;
 import com.aether.shop.plugin.market.MarketService;
+import com.aether.shop.plugin.ui.ShopDialogHost;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -74,16 +66,22 @@ public final class PlayerShopListener implements Listener {
     private final Plugin plugin;
     private final PlayerShopService shops;
     private final MarketService market;
+    private final ShopMessages messages;
+    private final ShopDialogHost dialogs;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
 
     public PlayerShopListener(
             Plugin plugin,
             PlayerShopService shops,
             MarketService market,
+            ShopMessages messages,
+            ShopDialogHost dialogs,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.shops = Objects.requireNonNull(shops, "shops");
+        this.messages = Objects.requireNonNull(messages, "messages");
+        this.dialogs = dialogs;
         this.market = Objects.requireNonNull(market, "market");
         this.ledgerSupplier = Objects.requireNonNull(ledgerSupplier, "ledgerSupplier");
     }
@@ -139,7 +137,7 @@ public final class PlayerShopListener implements Listener {
                 return;
             }
             if (shop.isManager(player.getUniqueId())) {
-                player.sendMessage(AetherText.render("<gray>[箱子商店] <white>潜行+右键可打开商店管理面板，直接右键箱子可补货。"));
+                messages.send(player, "pshop.owner-hint");
                 return;
             }
         }
@@ -161,7 +159,7 @@ public final class PlayerShopListener implements Listener {
             if (spec.payable()) payable.add(spec);
         }
         if (payable.isEmpty()) {
-            player.sendMessage(AetherText.render("<red>当前没有可用于玩家交易的货币。"));
+            messages.send(player, "pshop.no-payable-currency");
             return;
         }
 
@@ -169,60 +167,30 @@ public final class PlayerShopListener implements Listener {
         long marketAnchorMinor = estimateMarketPriceMinor(prototype, primary);
         String defaultPrice = MoneyMath128.formatMinor(Math.max(1L, marketAnchorMinor), primary.scale());
 
-        List<SelectOption> currencyOpts = new ArrayList<>();
-        for (int i = 0; i < payable.size(); i++) {
-            CurrencySpec s = payable.get(i);
-            currencyOpts.add(new SelectOption(s.id().key(), AetherText.render(s.symbol() + " " + s.displayName()), i == 0));
-        }
-
-        List<FormField> fields = List.of(
-                new TextField("price", AetherText.render("<gold>单价 (支持 10k / 1.5万)"), defaultPrice, 32),
-                new SelectField("mode", AetherText.render("<aqua>交易模式"), List.of(
-                        new SelectOption("SELL", AetherText.render("<green>出售给玩家"), true),
-                        new SelectOption("BUY", AetherText.render("<yellow>从玩家收购"), false)
-                )),
-                new SelectField("currency", AetherText.render("<gold>结算货币"), currencyOpts)
-        );
-        List<QuickAction> presets = List.of(
-                new QuickAction("m90", AetherText.render("<green>官价 -10%")),
-                new QuickAction("m100", AetherText.render("<gold>跟随官价")),
-                new QuickAction("m110", AetherText.render("<yellow>官价 +10%"))
-        );
-
-        DialogOptions opts = DialogOptions.DEFAULT
-                .withColumns(3)
-                .withItemPreview(prototype, AetherText.render("<gray>参考官价: <gold>" + primary.symbol() + defaultPrice));
-
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, player,
-                AetherText.render("<gradient:#34d399:#38bdf8><bold>创建箱子商店</bold></gradient>"),
-                AetherText.render("<gray>3 秒完成定价 · 支持点击下方官价锚点直接创建"),
-                fields, presets,
-                AetherText.render("<green>确认创建"),
-                AetherText.render("<red>取消"),
-                opts,
-                (actionId, values) -> {
+        var currencyOpts = payable.stream().map(currency -> new com.aether.dialog.DialogRegistry.Option(
+                currency.id().key(), currency.symbol() + " " + currency.displayName(), currency == primary)).toList();
+        Map<String, Integer> scales = new java.util.HashMap<>();
+        payable.forEach(currency -> scales.put(currency.id().key(), currency.scale()));
+        dialogs.open(player, "pshop_create", Map.of("item", prototype, "reference", primary.symbol() + defaultPrice,
+                "price", defaultPrice, "scales", Map.copyOf(scales), "options", new ShopDialogHost.DialogOptions(currencyOpts)), null, context -> {
+                    String actionId = context.variable("row.argument");
+                    var values = context.submission().values();
                     String currencyKey = String.valueOf(values.getOrDefault("currency", primary.id().key()));
                     CurrencySpec chosen = ledger.currencies().find(currencyKey).orElse(null);
-                    if (chosen == null || !chosen.payable()) chosen = primary;
+                    if (chosen == null || !chosen.payable() || !Objects.equals(scales.get(currencyKey), chosen.scale())) return;
                     int mode = "BUY".equalsIgnoreCase(String.valueOf(values.get("mode")))
                             ? PlayerShopService.MODE_BUYING : PlayerShopService.MODE_SELLING;
 
+                    long anchor = chosen.id().equals(primary.id()) ? marketAnchorMinor : estimateMarketPriceMinor(prototype, chosen);
                     long priceMinor;
                     if ("m90".equals(actionId)) {
-                        priceMinor = Math.max(1L, MoneyMath128.multiplyDiv(marketAnchorMinor, 90L, 100L, Rounding.HALF_UP));
+                        priceMinor = Math.max(1L, MoneyMath128.multiplyDiv(anchor, 90L, 100L, Rounding.HALF_UP));
                     } else if ("m100".equals(actionId)) {
-                        priceMinor = Math.max(1L, marketAnchorMinor);
+                        priceMinor = Math.max(1L, anchor);
                     } else if ("m110".equals(actionId)) {
-                        priceMinor = Math.max(1L, MoneyMath128.multiplyDiv(marketAnchorMinor, 110L, 100L, Rounding.HALF_UP));
+                        priceMinor = Math.max(1L, MoneyMath128.multiplyDiv(anchor, 110L, 100L, Rounding.HALF_UP));
                     } else {
-                        String raw = String.valueOf(values.getOrDefault("price", defaultPrice));
-                        var parsed = ShopMath.parsePriceMinor(raw, chosen.scale());
-                        if (parsed.isEmpty() || parsed.getAsLong() <= 0L) {
-                            player.sendMessage(AetherText.render("<red>无效价格: " + raw));
-                            return;
-                        }
-                        priceMinor = parsed.getAsLong();
+                        priceMinor = context.submission().require("price", Long.class);
                     }
 
                     final CurrencySpec finalCurrency = chosen;
@@ -231,12 +199,10 @@ public final class PlayerShopListener implements Listener {
                         var res = shops.createShop(player, block, prototype, mode, finalCurrency.id().key(), finalPrice);
                         player.getScheduler().run(plugin, _ -> {
                             if (res.success()) {
-                                player.sendMessage(AetherText.render(
-                                        "<green>✔ 商店创建成功！单价 <gold>" + finalCurrency.symbol()
-                                        + MoneyMath128.formatMinor(finalPrice, finalCurrency.scale())
-                                ));
+                                messages.send(player, "pshop.created", ShopMessages.tag("price",
+                                        finalCurrency.symbol() + MoneyMath128.formatMinor(finalPrice, finalCurrency.scale())));
                             } else {
-                                player.sendMessage(AetherText.render("<red>✖ 创建失败: <gray>" + res.code()));
+                                messages.send(player, "pshop.create-failed", ShopMessages.tag("code", res.code()));
                             }
                         }, null);
                     });
@@ -253,32 +219,12 @@ public final class PlayerShopListener implements Listener {
         boolean selling = shop.tradeMode() == PlayerShopService.MODE_SELLING;
 
         int maxSlider = selling ? (int) Math.min(Math.max(2L, shop.cachedStock()), 576L) : 576;
-        List<FormField> fields = List.of(
-                new NumberRangeField("qty", AetherText.render("<aqua>交易数量"), 1f, Math.max(2f, maxSlider), 1f, 1f)
-        );
-        List<QuickAction> presets = List.of(
-                new QuickAction("q1", AetherText.render("<white>x1")),
-                new QuickAction("q16", AetherText.render("<white>x16")),
-                new QuickAction("q64", AetherText.render("<gold>x64")),
-                new QuickAction("qall", AetherText.render("<green>全部"))
-        );
-
-        DialogOptions opts = DialogOptions.DEFAULT
-                .withColumns(4)
-                .withItemPreview(shop.prototype(), AetherText.render(
-                        (selling ? "<green>出售单价: " : "<yellow>收购单价: ") + "<gold>" + unitPriceStr
-                        + " <dark_gray>| <gray>当前库存: <white>" + shop.cachedStock()
-                ));
-
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, player,
-                AetherText.render(selling ? "<green><bold>购买玩家商品</bold>" : "<yellow><bold>向玩家出售物品</bold>"),
-                AetherText.render("<gray>选择数量或点击下方快捷按钮直接成交"),
-                fields, presets,
-                AetherText.render("<green>确认交易"),
-                AetherText.render("<gray>关闭"),
-                opts,
-                (actionId, values) -> {
+        dialogs.open(player, "pshop_trade", Map.of("item", shop.prototype(), "price", unitPriceStr,
+                "stock", shop.cachedStock(), "maximum", maxSlider,
+                "heading", dialogs.render(player, selling ? "ui-dialogs.pshop-trade.title-buy" : "ui-dialogs.pshop-trade.title-sell")),
+                null, context -> {
+                    String actionId = context.variable("row.argument");
+                    var values = context.submission().values();
                     int qty = switch (actionId) {
                         case "q1" -> 1;
                         case "q16" -> 16;
@@ -296,49 +242,30 @@ public final class PlayerShopListener implements Listener {
         CurrencySpec spec = ledger != null ? ledger.currencies().find(shop.currencyKey()).orElse(null) : null;
         int scale = spec != null ? spec.scale() : 2;
         String currentStr = MoneyMath128.formatMinor(shop.unitPriceMinor(), scale);
-        boolean admin = player.hasPermission("aethershop.admin");
-
-        List<FormField> fields = List.of(
-                new TextField("price", AetherText.render("<gold>新单价"), currentStr, 32)
-        );
-        List<QuickAction> actions = List.of(
-                new QuickAction("toggle", AetherText.render(
-                        shop.tradeMode() == PlayerShopService.MODE_SELLING ? "<yellow>切换为收购模式" : "<green>切换为出售模式")),
-                new QuickAction("trust", AetherText.render("<aqua>管理信任成员 (" + shop.trustedUuids().size() + ")")),
-                new QuickAction("delete", AetherText.render("<red>拆除商店"))
-        );
-
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, player,
-                AetherText.render("<aqua><bold>箱子商店管理</bold>"),
-                AetherText.render("<gray>修改单价、切换收售模式、管理信任成员或拆除商店"),
-                fields, actions,
-                AetherText.render("<green>保存新单价"),
-                AetherText.render("<gray>关闭"),
-                DialogOptions.DEFAULT.withColumns(3).withItemPreview(shop.prototype(), null),
-                (actionId, values) -> {
+        dialogs.open(player, "pshop_manage", Map.of("item", shop.prototype(), "price", currentStr, "scale", scale,
+                "selling", shop.tradeMode() == PlayerShopService.MODE_SELLING, "trust_count", shop.trustedUuids().size()),
+                null, context -> {
+                    String actionId = context.variable("row.argument");
+                    boolean admin = player.hasPermission("aethershop.admin");
                     if ("toggle".equals(actionId)) {
                         var res = shops.toggleMode(player, shop.shopId(), admin);
-                        player.sendMessage(AetherText.render(res.success() ? "<green>✔ 已切换收售模式。" : "<red>✖ 操作失败: " + res.code()));
+                        if (res.success()) messages.send(player, "pshop.mode-toggled");
+                        else messages.send(player, "common.action-failed", ShopMessages.tag("code", res.code()));
                         return;
                     }
                     if ("trust".equals(actionId)) {
-                        openTrustDialog(player, shop, admin);
+                        openTrustDialog(player, shop);
                         return;
                     }
                     if ("delete".equals(actionId)) {
                         var res = shops.deleteShop(player, shop.shopId(), admin);
-                        player.sendMessage(AetherText.render(res.success() ? "<yellow>✔ 已拆除箱子商店。" : "<red>✖ 操作失败: " + res.code()));
+                        if (res.success()) messages.send(player, "pshop.deleted");
+                        else messages.send(player, "common.action-failed", ShopMessages.tag("code", res.code()));
                         return;
                     }
-                    String raw = String.valueOf(values.getOrDefault("price", currentStr));
-                    var parsed = ShopMath.parsePriceMinor(raw, scale);
-                    if (parsed.isEmpty() || parsed.getAsLong() <= 0L) {
-                        player.sendMessage(AetherText.render("<red>无效价格: " + raw));
-                        return;
-                    }
-                    var res = shops.reprice(player, shop.shopId(), parsed.getAsLong(), admin);
-                    player.sendMessage(AetherText.render(res.success() ? "<green>✔ 已更新单价。" : "<red>✖ 修改失败: " + res.code()));
+                    var res = shops.reprice(player, shop.shopId(), context.submission().require("price", Long.class), admin);
+                    if (res.success()) messages.send(player, "pshop.repriced");
+                    else messages.send(player, "pshop.reprice-failed", ShopMessages.tag("code", res.code()));
                 }
         );
     }
@@ -356,12 +283,15 @@ public final class PlayerShopListener implements Listener {
             player.getScheduler().run(plugin, _ -> {
                 if (res.success()) {
                     String total = sym + MoneyMath128.formatMinor(res.grossMinor(), scale);
-                    String extra = res.escrowed() > 0 ? " <yellow>(背包已满，" + res.escrowed() + " 个已存入 /escrow)" : "";
-                    player.sendMessage(AetherText.render(
-                            "<green>✔ 交易成功！数量 <white>x" + res.qty() + " <gray>| 总额 <gold>" + total + extra
-                    ));
+                    String extra = res.escrowed() > 0
+                            ? messages.raw(player, "shop.overflow-escrow").replace("{count}", String.valueOf(res.escrowed()))
+                            : "";
+                    messages.send(player, "pshop.trade-success",
+                            ShopMessages.tag("qty", res.qty()),
+                            ShopMessages.tag("total", total),
+                            ShopMessages.parsedTag("overflow", extra));
                 } else {
-                    player.sendMessage(AetherText.render("<red>✖ 交易失败: <gray>" + res.code()));
+                    messages.send(player, "pshop.trade-failed", ShopMessages.tag("code", res.code()));
                 }
             }, null);
         });
@@ -385,16 +315,16 @@ public final class PlayerShopListener implements Listener {
         boolean admin = p.hasPermission("aethershop.admin");
         if (!admin && !shop.isManager(p.getUniqueId())) {
             event.setCancelled(true);
-            p.sendMessage(AetherText.render("<red>你不能破坏他人的箱子商店！"));
+            messages.send(p, "pshop.cannot-break-others");
             return;
         }
         if (!p.isSneaking()) {
             event.setCancelled(true);
-            p.sendMessage(AetherText.render("<yellow>请潜行破坏以拆除该箱子商店。"));
+            messages.send(p, "pshop.sneak-to-break");
             return;
         }
         shops.deleteShop(p, shop.shopId(), admin);
-        p.sendMessage(AetherText.render("<yellow>已拆除该箱子商店。"));
+        messages.send(p, "pshop.broken");
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -458,39 +388,38 @@ public final class PlayerShopListener implements Listener {
             if (adjShop != null && !adjShop.isManager(event.getPlayer().getUniqueId())
                     && !event.getPlayer().hasPermission("aethershop.admin")) {
                 event.setCancelled(true);
-                event.getPlayer().sendMessage(AetherText.render("<red>禁止在他人的箱子商店旁拼接大箱子！"));
+                messages.send(event.getPlayer(), "pshop.no-double-chest");
                 return;
             }
         }
     }
 
-    private void openTrustDialog(Player player, PlayerShopService.PlayerShop shop, boolean admin) {
+    private void openTrustDialog(Player player, PlayerShopService.PlayerShop shop) {
+        String sep = dialogs.raw(player, "common.list-separator");
         StringBuilder curNames = new StringBuilder();
         for (UUID u : shop.trustedUuids()) {
-            if (!curNames.isEmpty()) curNames.append(", ");
+            if (!curNames.isEmpty()) curNames.append(sep);
             var op = Bukkit.getOfflinePlayer(u);
             curNames.append(op.getName() != null ? op.getName() : u.toString().substring(0, 8));
         }
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, player,
-                AetherText.render("<aqua><bold>信任成员管理</bold>"),
-                AetherText.render("<gray>当前信任成员: <white>" + (curNames.isEmpty() ? "无" : curNames)),
-                List.of(new TextField("target", AetherText.render("<gold>玩家名称"), "", 32)),
-                List.of(new QuickAction("remove", AetherText.render("<red>移除该成员"))),
-                AetherText.render("<green>添加信任成员"),
-                AetherText.render("<gray>返回"),
-                DialogOptions.DEFAULT.withColumns(1),
-                (actionId, values) -> {
-                    String name = String.valueOf(values.getOrDefault("target", "")).trim();
+        dialogs.open(player, "pshop_trust", Map.of("members", curNames.isEmpty()
+                        ? dialogs.raw(player, "ui-dialogs.common.none") : curNames.toString()),
+                () -> openManageShopDialog(player, shop), context -> {
+                    String actionId = context.variable("row.argument");
+                    boolean admin = player.hasPermission("aethershop.admin");
+                    String name = context.submission().require("target", String.class).strip();
                     if (name.isEmpty()) return;
                     Player online = Bukkit.getPlayerExact(name);
                     UUID targetId = online != null ? online.getUniqueId() : Bukkit.getOfflinePlayer(name).getUniqueId();
                     var res = "remove".equals(actionId)
                             ? shops.removeTrusted(player, shop.shopId(), targetId, admin)
                             : shops.addTrusted(player, shop.shopId(), targetId, admin);
-                    player.sendMessage(AetherText.render(res.success()
-                            ? ("remove".equals(actionId) ? "<yellow>✔ 已移除信任成员 " + name : "<green>✔ 已添加信任成员 " + name)
-                            : "<red>✖ 操作失败: " + res.code()));
+                    if (res.success()) {
+                        messages.send(player, "remove".equals(actionId) ? "pshop.trust-removed" : "pshop.trust-added",
+                                ShopMessages.tag("player", name));
+                    } else {
+                        messages.send(player, "common.action-failed", ShopMessages.tag("code", res.code()));
+                    }
                 }
         );
     }

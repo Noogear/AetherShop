@@ -17,10 +17,11 @@ import com.aether.shop.plugin.orders.BuyOrderService;
 import com.aether.shop.plugin.pshop.PlayerShopService;
 import com.aether.shop.plugin.storage.EscrowService;
 import com.aether.shop.plugin.tx.TransactionPipeline;
+import com.aether.shop.plugin.config.ShopMessages;
 import com.aether.shop.plugin.ui.AdminShopEditor;
 import com.aether.shop.plugin.ui.SellBasketService;
 import com.aether.shop.plugin.ui.ShopMenus;
-import com.aether.text.AetherText;
+import com.aether.text.TagArgs;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.papermc.paper.command.brigadier.Commands;
@@ -56,6 +57,7 @@ public final class ShopCommands {
     private final SellBasketService sellBasket;
     private final AdminShopEditor adminEditor;
     private final ShopMenus menus;
+    private final ShopMessages messages;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private final Runnable reloadCallback;
 
@@ -70,6 +72,7 @@ public final class ShopCommands {
             SellBasketService sellBasket,
             AdminShopEditor adminEditor,
             ShopMenus menus,
+            ShopMessages messages,
             Supplier<EconomyLedgerService> ledgerSupplier,
             Runnable reloadCallback
     ) {
@@ -83,6 +86,7 @@ public final class ShopCommands {
         this.sellBasket = Objects.requireNonNull(sellBasket, "sellBasket");
         this.adminEditor = Objects.requireNonNull(adminEditor, "adminEditor");
         this.menus = Objects.requireNonNull(menus, "menus");
+        this.messages = Objects.requireNonNull(messages, "messages");
         this.ledgerSupplier = Objects.requireNonNull(ledgerSupplier, "ledgerSupplier");
         this.reloadCallback = Objects.requireNonNull(reloadCallback, "reloadCallback");
     }
@@ -137,7 +141,7 @@ public final class ShopCommands {
                             if (p != null) menus.openServerShop(p, StringArgumentType.getString(ctx, "shopId"));
                             return 1;
                         }))
-                .build(), "打开 AetherShop 经济交易中心", List.of("store", "market"));
+                .build(), messages.raw("commands.desc.shop", ""), List.of("store", "market"));
     }
 
     private void registerSell(Commands cmds) {
@@ -168,7 +172,7 @@ public final class ShopCommands {
                     if (p != null) quickSellInventory(p);
                     return 1;
                 }))
-                .build(), "打开出售回收篮或快捷出售物品", List.of("sellgui"));
+                .build(), messages.raw("commands.desc.sell", ""), List.of("sellgui"));
     }
 
     private void registerPShop(Commands cmds) {
@@ -188,17 +192,21 @@ public final class ShopCommands {
                     Player p = requirePlayer(ctx.getSource().getSender());
                     if (p == null) return 1;
                     var list = playerShops.shopsByOwner(p.getUniqueId());
-                    p.sendMessage(AetherText.render("<green>你当前拥有 <white>" + list.size() + " <green>个箱子商店:"));
+                    EconomyLedgerService ledger = ledgerSupplier.get();
+                    p.sendMessage(messages.renderArgs(p, "pshop.list-header", "count", list.size()));
                     for (var s : list) {
-                        p.sendMessage(AetherText.render(
-                                "<dark_gray> - <white>" + s.shopId().toString().substring(0, 8)
-                                + " <gray>@ " + s.world() + " (" + s.blockX() + "," + s.blockY() + "," + s.blockZ() + ")"
-                                + " <gold>" + s.unitPriceMinor() + " <dark_gray>| 库存: " + s.cachedStock()
-                        ));
+                        p.sendMessage(messages.renderArgs(p, "pshop.list-entry",
+                                "id", s.shopId().toString().substring(0, 8),
+                                "world", s.world(),
+                                "x", s.blockX(),
+                                "y", s.blockY(),
+                                "z", s.blockZ(),
+                                "price", formatCurrencyAmount(ledger, s.currencyKey(), s.unitPriceMinor()),
+                                "stock", s.cachedStock()));
                     }
                     return 1;
                 }))
-                .build(), "玩家箱子商店全服比价与管理", List.of("playershop", "chestshop"));
+                .build(), messages.raw("commands.desc.pshop", ""), List.of("playershop", "chestshop"));
     }
 
     private void registerAuction(Commands cmds) {
@@ -243,7 +251,7 @@ public final class ShopCommands {
                                                             IntegerArgumentType.getInteger(ctx, "hours"));
                                                     return 1;
                                                 })))))
-                .build(), "全服拍卖行 (BIN / 防狙击竞拍)", List.of("auction", "auctionhouse"));
+                .build(), messages.raw("commands.desc.ah", ""), List.of("auction", "auctionhouse"));
     }
 
     private void registerOrder(Commands cmds) {
@@ -283,7 +291,7 @@ public final class ShopCommands {
                                                             IntegerArgumentType.getInteger(ctx, "hours"));
                                                     return 1;
                                                 })))))
-                .build(), "玩家求购订单簿 (BuyOrders)", List.of("buyorder", "bo"));
+                .build(), messages.raw("commands.desc.order", ""), List.of("buyorder", "bo"));
     }
 
     private void registerEscrow(Commands cmds) {
@@ -298,34 +306,35 @@ public final class ShopCommands {
                     Player p = requirePlayer(ctx.getSource().getSender());
                     if (p != null) {
                         var out = escrow.claimAll(p, ledgerSupplier.get());
-                        p.sendMessage(AetherText.render(
-                                "<green>✔ 已领取 <white>" + out.claimedItems() + " <green>件物品与 <white>"
-                                + out.claimedCurrenciesCount() + " <green>笔资金（剩余: " + out.remainingEntries() + "）"
-                        ));
+                        messages.sendArgs(p, "escrow.claimed-all",
+                                "items", out.claimedItems(),
+                                "currencies", out.claimedCurrenciesCount(),
+                                "remaining", out.remainingEntries());
                     }
                     return 1;
                 }))
-                .build(), "领取拍卖、求购与退还的托管物品/资金", List.of("mailbox"));
+                .build(), messages.raw("commands.desc.escrow", ""), List.of("mailbox"));
     }
 
     private com.mojang.brigadier.builder.LiteralArgumentBuilder<io.papermc.paper.command.brigadier.CommandSourceStack> emcCommands() {
         return Commands.literal("emc")
                 .then(Commands.literal("status").executes(ctx -> {
+                    CommandSender sender = ctx.getSource().getSender();
                     var emc = market.emc();
                     if (emc == null) {
-                        ctx.getSource().getSender().sendMessage(AetherText.render(
-                                "<yellow>EMC 模式: <white>" + (market.config().emc().enabled() ? "正在后台加载..." : "已停用")));
+                        String state = messages.raw(sender, market.config().emc().enabled() ? "emc.state-loading" : "emc.state-disabled");
+                        messages.sendArgs(sender, "emc.status-unavailable", "state", state);
                         return 1;
                     }
                     long custom = emc.products().keySet().stream().filter(key -> !key.startsWith("minecraft:")).count();
-                    ctx.getSource().getSender().sendMessage(AetherText.render(
-                            "<gradient:#38bdf8:#c084fc><bold>═══ EMC 动态配方图谱状态 ═══</bold></gradient>\n"
-                            + "<gray>捕获配方: <white>" + emc.recipeCount()
-                            + " <dark_gray>| <gray>基础原子: <green>" + emc.graph().atoms().size()
-                            + " <dark_gray>| <gray>切边数: <yellow>" + emc.cutRecipes().size() + "\n"
-                            + "<gray>自动衍生: <aqua>" + (emc.products().size() - custom) + " <gray>(原版) + <light_purple>" + custom + " <gray>(自定义)\n"
-                            + "<gray>构建耗时: <white>" + String.format(Locale.ROOT, "%.2f ms", emc.buildNanos() / 1_000_000.0)
-                            + " <dark_gray>| <gray>64位指纹: <white>" + Long.toUnsignedString(emc.fingerprint(), 16)));
+                    sender.sendMessage(messages.renderArgs(sender, "emc.status-report",
+                            "recipes", emc.recipeCount(),
+                            "atoms", emc.graph().atoms().size(),
+                            "cuts", emc.cutRecipes().size(),
+                            "vanilla", emc.products().size() - custom,
+                            "custom", custom,
+                            "build_ms", String.format(Locale.ROOT, "%.2f", emc.buildNanos() / 1_000_000.0),
+                            "fingerprint", Long.toUnsignedString(emc.fingerprint(), 16)));
                     return 1;
                 }))
                 .then(Commands.literal("add").then(Commands.argument("item", StringArgumentType.greedyString()).executes(ctx -> {
@@ -345,7 +354,7 @@ public final class ShopCommands {
                                 emcItem(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "item"), true))))
                 .then(Commands.literal("rescan").executes(ctx -> {
                     market.rescanRecipes();
-                    ctx.getSource().getSender().sendMessage(AetherText.render("<aqua>✔ 已安排 EMC 全服合成表强制热重扫。"));
+                    messages.send(ctx.getSource().getSender(), "emc.rescan-scheduled");
                     return 1;
                 }))
                 .then(Commands.literal("blacklist")
@@ -358,7 +367,7 @@ public final class ShopCommands {
                             var args = StringArgumentType.getString(ctx, "change").trim().split("\\s+");
                             if (args.length != 3 || !List.of("buy", "sell").contains(args[1])
                                     || !List.of("true", "false").contains(args[2])) {
-                                ctx.getSource().getSender().sendMessage("/ashop emc override <item> <buy|sell> <true|false>");
+                                messages.send(ctx.getSource().getSender(), "emc.override-usage");
                                 return 0;
                             }
                             return emcOverride(ctx.getSource().getSender(), args[0], args[1], Boolean.parseBoolean(args[2]));
@@ -370,12 +379,14 @@ public final class ShopCommands {
         if (emc == null) return 0;
         var advice = emc.advice();
         int start = (int) Math.min((page - 1L) * 10, advice.size());
-        sender.sendMessage(AetherText.render("<gradient:#38bdf8:#34d399><bold>═══ 缺失基础原子高杠杆推荐 · 第 " + page + " 页 ═══</bold></gradient>"));
+        String sep = messages.raw(sender, "common.list-separator");
+        sender.sendMessage(messages.renderArgs(sender, "emc.missing-header", "page", page));
         for (var row : advice.subList(start, Math.min(advice.size(), start + 10))) {
-            var line = AetherText.render("<yellow>▸ <white>" + row.item()
-                    + " <dark_gray>| <green>立即解锁 +" + row.unlocks().size()
-                    + " <dark_gray>| <aqua>总关联 " + row.reach()
-                    + " <dark_gray>· <gray>" + String.join("、", row.unlocks().stream().limit(5).toList()));
+            var line = messages.renderArgs(sender, "emc.missing-entry",
+                    "item", row.item(),
+                    "unlocks", row.unlocks().size(),
+                    "reach", row.reach(),
+                    "samples", String.join(sep, row.unlocks().stream().limit(5).toList()));
             if (emc.items().containsKey(row.item()) && row.item().matches("[a-z0-9_.:/-]+")) {
                 line = line.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/ashop emc add " + row.item()));
             }
@@ -393,22 +404,26 @@ public final class ShopCommands {
         } else key = normalizeEmcKey(key);
         if (key == null) return 0;
         if (!inspect) {
-            sender.sendMessage(AetherText.render("<aqua><bold>▸ 依赖树反查: <white>" + key + " <dark_gray>(点击红色未上架项可直接上架)"));
+            sender.sendMessage(messages.renderArgs(sender, "emc.need-header", "key", key));
             sendIngredients(sender, emc, key, "", new java.util.HashSet<>(), new int[]{60});
             return 1;
         }
         var product = emc.catalog().findProduct("emc", key);
         if (product == null) {
-            sender.sendMessage(AetherText.render("<yellow>该物品当前没有自动衍生商品（可用 /ashop emc need " + key + " 查看缺失原子）。"));
+            messages.sendArgs(sender, "emc.inspect-none", "key", key);
             return 0;
         }
-        sender.sendMessage(AetherText.render("<aqua><bold>═══ EMC 衍生品详情: <white>" + key + " <aqua>═══"));
+        sender.sendMessage(messages.renderArgs(sender, "emc.inspect-header", "key", key));
         for (var plan : emc.products().get(key)) {
-            sender.sendMessage(AetherText.render("<dark_gray>· <aqua>" + plan.source() + " <gray>→ <white>" + describeEmcPlan(plan, 1)));
+            sender.sendMessage(messages.renderArgs(sender, "emc.inspect-plan",
+                    "source", plan.source(),
+                    "plan", describeEmcPlan(plan, 1)));
         }
         var route = market.composition(product, System.currentTimeMillis());
         if (route != null) {
-            sender.sendMessage(AetherText.render("<green>当前最优路径: <white>" + route.recipe() + " <gray>· " + route.units()));
+            sender.sendMessage(messages.renderArgs(sender, "emc.inspect-route",
+                    "recipe", route.recipe(),
+                    "units", route.units()));
         }
         if (sender instanceof Player player) {
             var ledger = ledgerSupplier.get();
@@ -416,13 +431,15 @@ public final class ShopCommands {
                 var quote = pipeline.quoteServerProduct(product, side, TxChannel.MANUAL_GUI, player.getUniqueId(), 1, true);
                 if (quote != null) {
                     String formatted = formatQuoteSummary(ledger, quote);
-                    sender.sendMessage(AetherText.render((side == com.aether.economy.pricing.PricingEngineSPI.TradeSide.BUY
-                            ? "<green>官服买价: <gold>" : "<yellow>官服回收: <gold>") + formatted));
+                    sender.sendMessage(messages.renderArgs(sender,
+                            side == com.aether.economy.pricing.PricingEngineSPI.TradeSide.BUY ? "emc.inspect-buy" : "emc.inspect-sell",
+                            "price", formatted));
                 }
             }
         }
-        sender.sendMessage(AetherText.render("<gray>购买条件: <yellow>" + product.buyConditionRaw()
-                + " <dark_gray>| <gray>回收条件: <yellow>" + product.sellConditionRaw()));
+        sender.sendMessage(messages.renderArgs(sender, "emc.inspect-conditions",
+                "buy", product.buyConditionRaw(),
+                "sell", product.sellConditionRaw()));
         return 1;
     }
 
@@ -454,8 +471,11 @@ public final class ShopCommands {
         if (remaining[0]-- <= 0 || !seen.add(key)) return;
         boolean atom = emc.graph().atoms().containsKey(key);
         boolean derived = !atom && emc.graph().plans().containsKey(key);
-        String badge = atom ? "<green>✔ [原子] " : (derived ? "<aqua>◈ [已衍生] " : "<red>✖ [缺失] ");
-        var line = AetherText.render("<dark_gray>" + indent + badge + "<white>" + key);
+        String badgeKey = atom ? "emc.badge-atom" : (derived ? "emc.badge-derived" : "emc.badge-missing");
+        var line = messages.renderArgs(sender, "emc.need-node",
+                "indent", indent,
+                "badge", messages.render(sender, badgeKey),
+                "key", key);
         if (!atom && !derived && emc.items().containsKey(key) && key.matches("[a-z0-9_.:/-]+")) {
             line = line.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/ashop emc add " + key));
         }
@@ -463,7 +483,9 @@ public final class ShopCommands {
         if (atom) return;
         for (var recipe : emc.graph().incoming().getOrDefault(key, List.of())) {
             if (remaining[0]-- <= 0) return;
-            sender.sendMessage(AetherText.render("<dark_gray>" + indent + "  └ 配方: <gray>" + recipe.key()));
+            sender.sendMessage(messages.renderArgs(sender, "emc.need-recipe",
+                    "indent", indent,
+                    "recipe", recipe.key()));
             for (var group : recipe.inputs()) for (String item : group.alternatives()) {
                 sendIngredients(sender, emc, item, indent + "    ", seen, remaining);
             }
@@ -502,7 +524,7 @@ public final class ShopCommands {
                 yaml -> yaml.set(com.aether.shop.plugin.emc.EmcOverridesStore.path("derived-overrides", key, "can-" + side), allow),
                 () -> {
                     reloadCallback.run();
-                    sender.sendMessage(AetherText.render("<green>✔ 已更新 <white>" + key + " <gray>(can-" + side + "=" + allow + ")<green>，正在重建 EMC 目录。"));
+                    messages.sendArgs(sender, "emc.override-updated", "key", key, "side", side, "allow", allow);
                 },
                 plugin.getLogger());
         return 1;
@@ -517,9 +539,10 @@ public final class ShopCommands {
                 change.accept(yaml);
                 yaml.save(file.toFile());
                 reloadCallback.run();
-                sender.sendMessage(AetherText.render("<green>✔ EMC 配置已保存，正在热重建目录。"));
+                messages.send(sender, "emc.config-saved");
             } catch (java.io.IOException | org.bukkit.configuration.InvalidConfigurationException ex) {
-                sender.sendMessage(AetherText.render("<red>✖ EMC 配置保存失败: <gray>" + ex.getMessage()));
+                messages.sendArgs(sender, "emc.config-save-failed",
+                        "error", ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
             }
         });
         return 1;
@@ -601,23 +624,24 @@ public final class ShopCommands {
                                             String pid = StringArgumentType.getString(ctx, "poolId");
                                             int amt = IntegerArgumentType.getInteger(ctx, "amount");
                                             boolean ok = market.setPoolStock(pid, amt);
-                                            ctx.getSource().getSender().sendMessage(AetherText.render(ok
-                                                    ? "<green>✔ 已将市场池 <aqua>" + pid + " <green>实时库存调整为 <gold>" + amt
-                                                    : "<red>找不到市场池: " + pid));
+                                            CommandSender sender = ctx.getSource().getSender();
+                                            if (ok) {
+                                                messages.sendArgs(sender, "admin.pool-stock-updated", "pool", pid, "stock", amt);
+                                            } else {
+                                                messages.sendArgs(sender, "promo.pool-not-found", "pool", pid);
+                                            }
                                             return 1;
                                         }))))
                 .then(Commands.literal("reload").executes(ctx -> {
                     reloadCallback.run();
-                    ctx.getSource().getSender().sendMessage(AetherText.render("<green>✔ AetherShop 配置与动态池已热重载。"));
+                    messages.send(ctx.getSource().getSender(), "common.reloaded");
                     return 1;
                 }))
                 .then(Commands.literal("edit").executes(ctx -> {
                     Player p = requirePlayer(ctx.getSource().getSender());
                     if (p != null) {
                         boolean on = adminEditor.toggleEditMode(p.getUniqueId());
-                        p.sendMessage(AetherText.render(on
-                                ? "<light_purple>✔ 已开启在线商店编辑模式！打开任意 /shop 点击商品即可通过 Paper Dialog 实时调参。"
-                                : "<gray>已关闭在线商店编辑模式。"));
+                        messages.send(p, on ? "admin.edit-on" : "admin.edit-off");
                     }
                     return 1;
                 }))
@@ -640,7 +664,7 @@ public final class ShopCommands {
                                                     IntegerArgumentType.getInteger(ctx, "players"));
                                             return 1;
                                         }))))
-                .build(), "AetherShop 管理员工具 (重载/编辑/审计/模拟)", List.of("aethershop"));
+                .build(), messages.raw("commands.desc.ashop", ""), List.of("aethershop"));
     }
 
     // ==================== Command Implementations ====================
@@ -648,7 +672,7 @@ public final class ShopCommands {
     private void quickSellHand(Player player) {
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand == null || hand.getType().isAir()) {
-            player.sendMessage(AetherText.render("<red>请手持要出售的物品。"));
+            messages.send(player, "shop.hold-item-to-sell");
             return;
         }
         ItemStack taken = hand.clone();
@@ -675,7 +699,7 @@ public final class ShopCommands {
             }
         }
         if (taken.isEmpty()) {
-            player.sendMessage(AetherText.render("<yellow>背包中没有可出售的物品。"));
+            messages.send(player, "shop.quick-sell-empty");
             return;
         }
         List<ItemStack> unsold = new ArrayList<>();
@@ -689,7 +713,7 @@ public final class ShopCommands {
 
     private void sendQuickSellMessage(Player player, TransactionPipeline.QuickSellSummary summary) {
         if (summary.soldItems() <= 0) {
-            player.sendMessage(AetherText.render("<red>该物品当前不可出售或已达收购上限。"));
+            messages.send(player, "shop.quick-sell-failed");
             return;
         }
         EconomyLedgerService ledger = ledgerSupplier.get();
@@ -701,8 +725,13 @@ public final class ShopCommands {
             int scale = spec != null ? spec.scale() : 2;
             sb.append("<gold>").append(sym).append(MoneyMath128.formatMinor(e.getValue(), scale));
         }
-        String bo = summary.buyOrderItems() > 0 ? " <aqua>(含 " + summary.buyOrderItems() + " 件高价求购成交)" : "";
-        player.sendMessage(AetherText.render("<green>✔ 快捷出售成功！共 <white>" + summary.soldItems() + " <green>件，实得 " + sb + bo));
+        String bo = summary.buyOrderItems() > 0
+                ? messages.raw(player, "shop.quick-sell-bo-note").replace("{bo_count}", String.valueOf(summary.buyOrderItems()))
+                : "";
+        messages.sendArgs(player, "shop.quick-sell-done",
+                "count", summary.soldItems(),
+                TagArgs.parsed("payout", sb.toString()),
+                TagArgs.parsed("bo_note", bo));
     }
 
     private void createAuctionFromCmd(Player player, String priceRaw, String buyoutRaw, int hours) {
@@ -712,7 +741,7 @@ public final class ShopCommands {
         if (primary == null) return;
         var pOpt = ShopMath.parsePriceMinor(priceRaw, primary.scale());
         if (pOpt.isEmpty() || pOpt.getAsLong() <= 0L) {
-            player.sendMessage(AetherText.render("<red>无效价格: " + priceRaw));
+            messages.sendArgs(player, "auction.invalid-price", "input", priceRaw);
             return;
         }
         int mode = buyoutRaw != null ? AuctionHouseService.MODE_BID : AuctionHouseService.MODE_BIN;
@@ -720,26 +749,25 @@ public final class ShopCommands {
         if (buyoutRaw != null && !"none".equalsIgnoreCase(buyoutRaw) && !"0".equals(buyoutRaw)) {
             var bOpt = ShopMath.parsePriceMinor(buyoutRaw, primary.scale());
             if (bOpt.isEmpty() || bOpt.getAsLong() <= 0L) {
-                player.sendMessage(AetherText.render("<red>无效秒杀价: " + buyoutRaw));
+                messages.sendArgs(player, "auction.invalid-buyout", "input", buyoutRaw);
                 return;
             }
             buyoutMinor = bOpt.getAsLong();
         }
         var res = auctions.createFromMainHand(player, mode, primary.id().key(), pOpt.getAsLong(), buyoutMinor, hours);
         if (res.success()) {
-            player.sendMessage(AetherText.render(
-                    "<green>✔ 上架拍卖成功！模式: <aqua>" + (mode == AuctionHouseService.MODE_BIN ? "一口价" : "竞拍")
-                    + " <gray>| 上架手续费: <gold>" + primary.symbol() + MoneyMath128.formatMinor(res.taxMinor(), primary.scale())
-            ));
+            messages.sendArgs(player, "auction.created-cmd",
+                    "mode", messages.raw(player, mode == AuctionHouseService.MODE_BIN ? "auction.mode-bin" : "auction.mode-bid"),
+                    "fee", primary.symbol() + MoneyMath128.formatMinor(res.taxMinor(), primary.scale()));
         } else {
-            player.sendMessage(AetherText.render("<red>✖ 上架失败: <gray>" + res.code()));
+            messages.sendArgs(player, "auction.create-failed", "code", res.code());
         }
     }
 
     private void createOrderFromCmd(Player player, String priceRaw, int qty, int hours) {
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand == null || hand.getType().isAir()) {
-            player.sendMessage(AetherText.render("<red>请手持要发布求购单的样本物品。"));
+            messages.send(player, "buyorder.hold-item");
             return;
         }
         EconomyLedgerService ledger = ledgerSupplier.get();
@@ -748,29 +776,27 @@ public final class ShopCommands {
         if (primary == null) return;
         var pOpt = ShopMath.parsePriceMinor(priceRaw, primary.scale());
         if (pOpt.isEmpty() || pOpt.getAsLong() <= 0L) {
-            player.sendMessage(AetherText.render("<red>无效单价: " + priceRaw));
+            messages.sendArgs(player, "buyorder.invalid-price", "input", priceRaw);
             return;
         }
         var res = buyOrders.createOrder(player.getUniqueId(), hand.asOne(), primary.id().key(),
                 pOpt.getAsLong(), qty, hours, player.hasPermission("aethershop.admin"));
         if (res.success()) {
-            player.sendMessage(AetherText.render(
-                    "<green>✔ 求购单发布成功！已托管担保资金 <gold>" + primary.symbol()
-                    + MoneyMath128.formatMinor(res.escrowMinor(), primary.scale())
-            ));
+            messages.sendArgs(player, "buyorder.created",
+                    "escrow", primary.symbol() + MoneyMath128.formatMinor(res.escrowMinor(), primary.scale()));
         } else {
-            player.sendMessage(AetherText.render("<red>✖ 发布求购单失败: <gray>" + res.code()));
+            messages.sendArgs(player, "buyorder.create-failed", "code", res.code());
         }
     }
 
     private void runSimulationAsync(CommandSender sender, int days, int players) {
-        sender.sendMessage(AetherText.render("<aqua>⏳ 正在后台执行 " + days + " 天 / " + players + " 人单方块经济压力模拟..."));
+        messages.sendArgs(sender, "admin.sim-started", "days", days, "players", players);
         List<EconomySimulator.SimPoolConfig> simPools = new ArrayList<>();
         for (var def : market.catalog().pools().values()) {
             simPools.add(new EconomySimulator.SimPoolConfig(def.spec(), 80.0, 240.0, 320.0, 25.0));
         }
         if (simPools.isEmpty()) {
-            sender.sendMessage(AetherText.render("<red>当前没有配置流动性池可供模拟。"));
+            messages.send(sender, "admin.sim-no-pools");
             return;
         }
         Bukkit.getAsyncScheduler().runNow(plugin, _ -> {
@@ -784,34 +810,35 @@ public final class ShopCommands {
                     defaultSchedule, 0.12, 0.04, 0.35, 42L, simPools
             );
             EconomySimulator.SimulationReport report = EconomySimulator.simulate(cfg);
-            sender.sendMessage(AetherText.render(
-                    "<gradient:#38bdf8:#34d399><bold>═══ " + days + " 天经济压力测试报告 (" + players + "人) ═══</bold></gradient>\n"
-                    + "<gray>印钞/回收比: <white>" + String.format(Locale.ROOT, "%.3f", report.faucetSinkRatio())
-                    + " <dark_gray>| <gray>日均净发行: <white>" + String.format(Locale.ROOT, "%.1f", report.avgDailyNetMintMajor()) + "\n"
-                    + "<gray>总发行 (Faucet): <green>" + MoneyMath128.formatMinor(report.totalFaucetMinor().longValue(), 2)
-                    + " <dark_gray>| <gray>总回收 (Sink): <red>" + MoneyMath128.formatMinor(report.totalSinkMinor().longValue(), 2)
-                    + " <dark_gray>| <gray>预警数: " + (report.warnings().isEmpty() ? "<green>0" : "<yellow>" + report.warnings().size())
-            ));
+            String warnStr = report.warnings().isEmpty() ? "<green>0" : "<yellow>" + report.warnings().size();
+            sender.sendMessage(messages.renderArgs(sender, "admin.sim-report",
+                    "days", days,
+                    "players", players,
+                    "ratio", String.format(Locale.ROOT, "%.3f", report.faucetSinkRatio()),
+                    "avg_net", String.format(Locale.ROOT, "%.1f", report.avgDailyNetMintMajor()),
+                    "faucet", MoneyMath128.formatMinor(report.totalFaucetMinor().longValue(), 2),
+                    "sink", MoneyMath128.formatMinor(report.totalSinkMinor().longValue(), 2),
+                    TagArgs.parsed("warnings", warnStr)));
         });
     }
 
     private void applyPromoCmd(CommandSender sender, String poolId, int pct, int hours) {
         if (market.pool(poolId) == null) {
-            sender.sendMessage(AetherText.render("<red>找不到市场池: <white>" + poolId));
+            messages.sendArgs(sender, "promo.pool-not-found", "pool", poolId);
             return;
         }
         if (pct <= 0) {
             market.clearPoolPromotion(poolId);
-            sender.sendMessage(AetherText.render("<gray>已关闭市场池 <aqua>" + poolId + " <gray>的限时促销。"));
+            messages.sendArgs(sender, "promo.cleared", "pool", poolId);
         } else {
-            market.setPoolPromotion(poolId, pct / 100.0, hours * 3_600_000L, "限时特惠");
-            sender.sendMessage(AetherText.render("<light_purple>✦ 已为市场池 <aqua>" + poolId + " <light_purple>开启 <gold>-" + pct + "% <light_purple>促销（卖价已同步防套利钳制）！"));
+            market.setPoolPromotion(poolId, pct / 100.0, hours * 3_600_000L, "");
+            messages.sendArgs(sender, "promo.applied", "pool", poolId, "pct", pct);
         }
     }
 
-    private static Player requirePlayer(CommandSender sender) {
+    private Player requirePlayer(CommandSender sender) {
         if (sender instanceof Player p) return p;
-        sender.sendMessage(AetherText.render("<red>该指令仅限玩家执行。"));
+        messages.send(sender, "common.player-only");
         return null;
     }
 }

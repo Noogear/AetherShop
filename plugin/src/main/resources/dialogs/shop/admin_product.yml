@@ -1,0 +1,18 @@
+title: '<lang:ui-dialogs.admin-product.title>'
+permission: aethershop.admin
+options: {after-action: close}
+body:
+  item: {type: item, item-ref: '{item}'}
+  details: '<lang:ui-dialogs.admin-product.details>'
+inputs:
+  slot: {type: number-field, format: integer, label: '<lang:ui-dialogs.admin-product.slot>', initial: '{slot}', min: 0, max: 44}
+  p-buy: {type: number-field, format: integer, label: '<lang:ui-dialogs.admin-product.p-buy>', initial: '{p_buy}', min: -1}
+  p-sell: {type: number-field, format: integer, label: '<lang:ui-dialogs.admin-product.p-sell>', initial: '{p_sell}', min: -1}
+  s-buy: {type: number-field, format: integer, label: '<lang:ui-dialogs.admin-product.s-buy>', initial: '{s_buy}', min: -1}
+  can-buy: {type: boolean, label: '<lang:ui-dialogs.admin-product.can-buy>', initial: '{can_buy}'}
+  can-sell: {type: boolean, label: '<lang:ui-dialogs.admin-product.can-sell>', initial: '{can_sell}'}
+  give-item: {type: boolean, label: '<lang:ui-dialogs.admin-product.give-item>', initial: '{give_item}'}
+  on-buy: {label: '<lang:ui-dialogs.admin-product.on-buy>', initial: '{on_buy}', max-length: 512}
+  on-sell: {label: '<lang:ui-dialogs.admin-product.on-sell>', initial: '{on_sell}', max-length: 512}
+"yes": {label: '<lang:ui-dialogs.common.save-reload>', actions: ['call: shop:submit']}
+"no": {label: '<lang:ui-dialogs.common.cancel-red>'}

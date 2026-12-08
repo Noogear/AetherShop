@@ -1,0 +1,12 @@
+title: '<lang:ui-dialogs.admin-delete-shop.title>'
+permission: aethershop.admin
+type: confirmation
+options:
+  after-action: close
+body:
+  warning: '<lang:ui-dialogs.admin-delete-shop.warning>'
+"yes":
+  label: '<lang:ui-dialogs.admin-delete-shop.confirm>'
+  actions: ['call: shop:submit']
+"no":
+  label: '<lang:ui-dialogs.common.cancel>'

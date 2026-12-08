@@ -11,7 +11,6 @@ import com.aether.economy.ledger.TxChannel;
 import com.aether.gui.reactive.QueryFilterState;
 import com.aether.item.InventoryOps;
 import com.aether.item.ItemSignature;
-import com.aether.loop.TickWheel;
 import com.aether.runtime.tx.TransactionGate;
 import com.aether.shop.plugin.config.ShopPluginConfig;
 import com.aether.shop.plugin.storage.AuctionRowTable;
@@ -119,30 +118,27 @@ public final class AuctionHouseService {
     private final ShopDatabase db;
     private final EscrowService escrow;
     private final TransactionGate gate;
-    private final TickWheel tickWheel;
-    private final Object wheelLock;
+    private final java.util.concurrent.ScheduledExecutorService expiryScheduler;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private volatile ShopPluginConfig config;
     private volatile @Nullable AuctionNotifier notifier;
 
     private final ConcurrentHashMap<UUID, Auction> active = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Set<UUID>> bySeller = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, TickWheel.TimerHandle> expiryHandles = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, java.util.concurrent.ScheduledFuture<?>> expiryHandles = new ConcurrentHashMap<>();
 
     public AuctionHouseService(
             ShopDatabase db,
             EscrowService escrow,
             TransactionGate gate,
-            TickWheel tickWheel,
-            Object wheelLock,
+            java.util.concurrent.ScheduledExecutorService expiryScheduler,
             ShopPluginConfig config,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) throws SQLException {
         this.db = Objects.requireNonNull(db, "db");
         this.escrow = Objects.requireNonNull(escrow, "escrow");
         this.gate = Objects.requireNonNull(gate, "gate");
-        this.tickWheel = Objects.requireNonNull(tickWheel, "tickWheel");
-        this.wheelLock = Objects.requireNonNull(wheelLock, "wheelLock");
+        this.expiryScheduler = Objects.requireNonNull(expiryScheduler, "expiryScheduler");
         this.config = Objects.requireNonNull(config, "config");
         this.ledgerSupplier = Objects.requireNonNull(ledgerSupplier, "ledgerSupplier");
         hydrateActive();
@@ -626,17 +622,16 @@ public final class AuctionHouseService {
         active.remove(auctionId);
         Set<UUID> set = bySeller.get(sellerUuid);
         if (set != null) set.remove(auctionId);
-        TickWheel.TimerHandle handle = expiryHandles.remove(auctionId);
-        if (handle != null) handle.cancel();
+        java.util.concurrent.ScheduledFuture<?> handle = expiryHandles.remove(auctionId);
+        if (handle != null) handle.cancel(false);
     }
 
     private void scheduleExpiry(UUID auctionId, long delayMs) {
-        long ticks = Math.max(1L, (delayMs + 49L) / 50L);
-        synchronized (wheelLock) {
-            TickWheel.TimerHandle old = expiryHandles.remove(auctionId);
-            if (old != null) old.cancel();
-            TickWheel.TimerHandle next = tickWheel.schedule(() -> settleExpired(auctionId), ticks);
-            expiryHandles.put(auctionId, next);
-        }
+        long clampedMs = Math.max(1L, delayMs);
+        expiryHandles.compute(auctionId, (_, old) -> {
+            if (old != null) old.cancel(false);
+            if (expiryScheduler.isShutdown()) return null;
+            return expiryScheduler.schedule(() -> settleExpired(auctionId), clampedMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        });
     }
 }

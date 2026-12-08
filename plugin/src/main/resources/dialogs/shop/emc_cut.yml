@@ -1,0 +1,15 @@
+title: '<lang:ui-dialogs.emc-cut.title>'
+permission: aethershop.admin
+options: {after-action: close}
+body:
+  item: {type: item, item-ref: '{item}'}
+  details:
+    - '<lang:ui-dialogs.emc-cut.detail-1>'
+    - '<lang:ui-dialogs.emc-cut.detail-2>'
+buttons:
+  raw:
+    condition: '{has_raw} == true'
+    label: '<lang:ui-dialogs.emc-cut.switch-raw>'
+    actions: ['call: shop:submit switch_raw']
+  submit: {label: '<lang:ui-dialogs.emc-cut.submit>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.cancel>'}

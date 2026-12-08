@@ -1,0 +1,13 @@
+title: '<lang:ui-dialogs.admin-create-shop.title>'
+permission: aethershop.admin
+options: {after-action: close}
+body:
+  details: '<lang:ui-dialogs.admin-create-shop.details>'
+inputs:
+  shop-id: {label: '<lang:ui-dialogs.admin-create-shop.shop-id>', initial: new_shop, max-length: 32, required: true, pattern: '[a-z0-9_-]+'}
+  title: {label: '<lang:ui-dialogs.admin-create-shop.shop-title>', initial: '<lang:ui-dialogs.admin-create-shop.shop-title-initial>', max-length: 96}
+  icon: {label: '<lang:ui-dialogs.admin-create-shop.icon>', initial: EMERALD, max-length: 48}
+  rows: {type: number-field, format: integer, label: '<lang:ui-dialogs.admin-create-shop.rows>', initial: 6, min: 2, max: 6}
+  perm: {label: '<lang:ui-dialogs.admin-create-shop.perm>', max-length: 64}
+"yes": {label: '<lang:ui-dialogs.admin-create-shop.confirm>', actions: ['call: shop:submit']}
+"no": {label: '<lang:ui-dialogs.common.cancel-red>'}

@@ -9,6 +9,7 @@ import com.aether.config.paper.MessageBundle;
 import com.aether.config.paper.PaperDiagnostics;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.text.AetherText;
+import com.aether.text.TagArgs;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -23,8 +24,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Unified {@link MessageBundle} facade for AetherShop ({@code lang/zh_CN.yml}) supporting
- * hot-reloadable messages, UI strings, hologram templates, and Netty worth overlay formatting.
+ * Unified {@link MessageBundle} facade for AetherShop ({@code lang/zh_CN.yml}, {@code lang/en_US.yml})
+ * supporting hot-reloadable messages, UI strings, hologram templates, and Netty worth overlay formatting.
  */
 public final class ShopMessages {
 
@@ -42,7 +43,7 @@ public final class ShopMessages {
 
     public ShopMessages(ConfigManager configManager, Path dataDir, ResourceProvider resources, String locale) {
         this.configManager = Objects.requireNonNull(configManager, "configManager");
-        this.bundle = MessageBundle.loadDefault(configManager, dataDir, resources, locale, "lang/zh_CN.yml");
+        this.bundle = MessageBundle.loadDefault(configManager, dataDir, resources, locale, "lang/zh_CN.yml", "lang/en_US.yml");
     }
 
     public static ShopMessages inMemory(Map<String, String> entries) {
@@ -71,23 +72,50 @@ public final class ShopMessages {
         bundle.reload();
     }
 
+    public Locale resolveLocale(@Nullable CommandSender target) {
+        return target instanceof Player p ? bundle.resolveLocale(p) : bundle.defaultLocale();
+    }
+
     public void send(CommandSender target, String key, TagResolver... resolvers) {
         if (target == null) return;
         bundle.send(target, key, resolvers);
     }
 
+    public void sendArgs(CommandSender target, String key, Object... keyValues) {
+        if (target == null) return;
+        bundle.send(target, key, TagArgs.of(keyValues));
+    }
+
     public Component render(String key, @Nullable Locale locale, TagResolver... resolvers) {
-        return bundle.render(locale != null ? locale : Locale.SIMPLIFIED_CHINESE, key, resolvers);
+        return bundle.render(locale != null ? locale : bundle.defaultLocale(), key, resolvers);
     }
 
     public Component render(String key, TagResolver... resolvers) {
-        return render(key, Locale.SIMPLIFIED_CHINESE, resolvers);
+        return render(key, bundle.defaultLocale(), resolvers);
     }
 
-    /** Returns raw MiniMessage template string (useful for Netty/hologram templates with placeholders). */
+    public Component render(@Nullable CommandSender target, String key, TagResolver... resolvers) {
+        return bundle.render(resolveLocale(target), key, resolvers);
+    }
+
+    public Component renderArgs(@Nullable CommandSender target, String key, Object... keyValues) {
+        return bundle.render(resolveLocale(target), key, TagArgs.of(keyValues));
+    }
+
+    /** Returns raw MiniMessage template string for the default locale. */
     public String raw(String key, String fallback) {
-        String text = bundle.raw(Locale.SIMPLIFIED_CHINESE, key);
+        return raw(bundle.defaultLocale(), key, fallback);
+    }
+
+    /** Returns raw MiniMessage template string for a specific locale. */
+    public String raw(@Nullable Locale locale, String key, String fallback) {
+        String text = bundle.raw(locale != null ? locale : bundle.defaultLocale(), key);
         return (text != null && !text.isBlank()) ? text : fallback;
+    }
+
+    /** Returns raw MiniMessage template string resolved for a command sender's locale. */
+    public String raw(@Nullable CommandSender target, String key) {
+        return bundle.raw(resolveLocale(target), key);
     }
 
     public static TagResolver tag(String key, Object value) {

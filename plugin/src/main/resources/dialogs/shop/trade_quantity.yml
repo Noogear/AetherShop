@@ -1,0 +1,27 @@
+title: '{heading}'
+type: multi-action
+options:
+  columns: 4
+  after-action: close
+body:
+  item: {type: item, item-ref: '{item}'}
+  pricing: '<lang:ui-dialogs.trade-quantity.pricing>'
+inputs:
+  side:
+    type: single-option
+    label: '<lang:ui-dialogs.trade-quantity.side>'
+    condition: '{two_sides} == true'
+    initial: '{side}'
+    options:
+      BUY: '<lang:ui-dialogs.trade-quantity.side-buy>'
+      SELL: '<lang:ui-dialogs.trade-quantity.side-sell>'
+  qty: {type: number-range, min: 1, max: 576, initial: 16, step: 1, label: '<lang:ui-dialogs.trade-quantity.qty>'}
+buttons:
+  one: {label: '<lang:ui-dialogs.common.qty-1>', actions: ['call: shop:submit q1']}
+  sixteen: {label: '<lang:ui-dialogs.common.qty-16>', actions: ['call: shop:submit q16']}
+  sixty-four: {label: '<lang:ui-dialogs.common.qty-64>', actions: ['call: shop:submit q64']}
+  two-fifty-six: {label: '<lang:ui-dialogs.common.qty-256>', actions: ['call: shop:submit q256']}
+  submit: {label: '<lang:ui-dialogs.common.confirm-trade>', actions: ['call: shop:submit submit']}
+exit:
+  label: '<lang:ui-dialogs.trade-quantity.exit>'
+  actions: ['call: shop:cancel']

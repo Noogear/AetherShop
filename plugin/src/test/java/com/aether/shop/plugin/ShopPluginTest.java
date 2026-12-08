@@ -17,7 +17,7 @@ import com.aether.economy.ledger.RoutedTransferReceipt;
 import com.aether.economy.ledger.TransferReceipt;
 import com.aether.economy.ledger.TxChannel;
 import com.aether.item.ItemSignature;
-import com.aether.loop.TickWheel;
+import com.aether.loop.ShardedEventLoopGroup;
 import com.aether.runtime.tx.TransactionGate;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Input;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Recipe;
@@ -577,12 +577,12 @@ class ShopPluginTest {
         ledger.mintPlayer(buyerHigh, "coins", 100_000L);
 
         ItemSignature sig = ItemSignature.forMaterial(org.bukkit.Material.DIAMOND);
-        TickWheel wheel = new TickWheel();
-        Object wheelLock = new Object();
-
-        try (ShopDatabase db = new ShopDatabase(dir); TransactionGate gate = new TransactionGate()) {
+        try (ShopDatabase db = new ShopDatabase(dir);
+             TransactionGate gate = new TransactionGate();
+             ShardedEventLoopGroup loops = new ShardedEventLoopGroup("ShopOrderTest", 1, null, null)) {
+            loops.startAll();
             EscrowService escrow = new EscrowService(db);
-            BuyOrderService bo = new BuyOrderService(db, escrow, gate, wheel, wheelLock, cfg, () -> ledger);
+            BuyOrderService bo = new BuyOrderService(db, escrow, gate, loops.primaryShard(), cfg, () -> ledger);
 
             var rLow = bo.createOrderFromBytes(buyerLow, sig.fastHash64(), sig.canonicalKey(),
                     DUMMY_ITEM_BYTES, "coins", 1_000L, 10, 3_600_000L, false);
@@ -641,12 +641,12 @@ class ShopPluginTest {
         ledger.mintPlayer(bidderB, "coins", 50_000L);
 
         ItemSignature sig = ItemSignature.forMaterial(org.bukkit.Material.NETHERITE_INGOT);
-        TickWheel wheel = new TickWheel();
-        Object wheelLock = new Object();
-
-        try (ShopDatabase db = new ShopDatabase(dir); TransactionGate gate = new TransactionGate()) {
+        try (ShopDatabase db = new ShopDatabase(dir);
+             TransactionGate gate = new TransactionGate();
+             ShardedEventLoopGroup loops = new ShardedEventLoopGroup("ShopAuctionTest", 1, null, null)) {
+            loops.startAll();
             EscrowService escrow = new EscrowService(db);
-            AuctionHouseService ah = new AuctionHouseService(db, escrow, gate, wheel, wheelLock, cfg, () -> ledger);
+            AuctionHouseService ah = new AuctionHouseService(db, escrow, gate, loops.primaryShard(), cfg, () -> ledger);
 
             // 1. BIN test
             var binCreate = ah.createListingFromBytes(seller, sig.fastHash64(), sig.canonicalKey(),
@@ -687,13 +687,15 @@ class ShopPluginTest {
             assertEquals(48_500L, ledger.balanceMinor(AccountId.player(bidderB), ledger.coinsId()));
             assertEquals(1_500L, ledger.balanceMinor(AccountId.escrow(aid), ledger.coinsId()));
 
-            // Short-duration auction expiry via TickWheel
+            // Short-duration auction expiry via Netty MPSC ShardedEventLoop scheduler
             var expCreate = ah.createListingFromBytes(seller, sig.fastHash64(), sig.canonicalKey(),
                     DUMMY_ITEM_BYTES, AuctionHouseService.MODE_BIN, "coins", 500L, 500L, 1_000L);
             assertTrue(expCreate.success());
-            Thread.sleep(1_050L);
-            wheel.advanceBy(25L, ex -> fail("TickWheel threw: " + ex));
-            assertNull(ah.get(expCreate.auction().auctionId()), "Expired auction must settle via TickWheel");
+            long waitDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+            while (ah.get(expCreate.auction().auctionId()) != null && System.nanoTime() < waitDeadline) {
+                Thread.sleep(25L);
+            }
+            assertNull(ah.get(expCreate.auction().auctionId()), "Expired auction must settle via expiry scheduler");
             assertEquals(1, escrow.pendingCount(seller), "Unsold expired auction item must return to seller Escrow");
         }
     }

@@ -1,20 +1,11 @@
 package com.aether.shop.plugin.ui;
 
 import com.aether.item.CustomItemRegistry;
-import com.aether.prompt.AetherDialogs;
-import com.aether.prompt.DialogAdapter.BooleanField;
-import com.aether.prompt.DialogAdapter.DialogOptions;
-import com.aether.prompt.DialogAdapter.FormField;
-import com.aether.prompt.DialogAdapter.QuickAction;
-import com.aether.prompt.DialogAdapter.SelectField;
-import com.aether.prompt.DialogAdapter.SelectOption;
-import com.aether.prompt.DialogAdapter.TextField;
 import com.aether.shop.engine.pricing.LiquidityPool;
 import com.aether.shop.engine.pricing.PricingCurve;
 import com.aether.shop.plugin.config.ShopMessages;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
-import com.aether.text.AetherText;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -29,6 +20,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -52,6 +44,7 @@ public final class AdminShopEditor {
     private final Path dataDir;
     private final MarketService market;
     private final ShopMessages messages;
+    private final ShopDialogHost dialogs;
     private final Runnable onCatalogMutated;
     private final Set<UUID> editModeAdmins = ConcurrentHashMap.newKeySet();
 
@@ -60,11 +53,13 @@ public final class AdminShopEditor {
             Path dataDir,
             MarketService market,
             ShopMessages messages,
+            ShopDialogHost dialogs,
             Runnable onCatalogMutated
     ) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.dataDir = Objects.requireNonNull(dataDir, "dataDir");
         this.market = Objects.requireNonNull(market, "market");
+        this.dialogs = dialogs;
         this.messages = Objects.requireNonNull(messages, "messages");
         this.onCatalogMutated = Objects.requireNonNull(onCatalogMutated, "onCatalogMutated");
     }
@@ -82,26 +77,12 @@ public final class AdminShopEditor {
     // ==================== 1. Create / Delete Shop ====================
 
     public void openCreateShopDialog(Player admin, @Nullable Runnable onDone) {
-        List<FormField> fields = List.of(
-                new TextField("shop_id", AetherText.render("<aqua>商店 ID (英文/下划线)"), "new_shop", 32),
-                new TextField("title", AetherText.render("<gold>商店标题 (支持 MiniMessage)"), "<gradient:#38bdf8:#34d399>新动态商店</gradient>", 96),
-                new TextField("icon", AetherText.render("<yellow>入口图标材质 (如 EMERALD)"), "EMERALD", 48),
-                new TextField("rows", AetherText.render("<gray>菜单行数 (2-6)"), "6", 4),
-                new TextField("perm", AetherText.render("<gray>访问权限节点 (留空则公开)"), "", 64)
-        );
-        AetherDialogs.nativeDialogs().showForm(
-                plugin, admin,
-                AetherText.render("<green><bold>新建商店分类</bold>"),
-                AetherText.render("<gray>自动生成 <white>shops/<id>.yml <gray>并立即热重载"),
-                fields,
-                AetherText.render("<green>确认创建"),
-                AetherText.render("<red>取消"),
-                DialogOptions.DEFAULT,
-                values -> {
+        dialogs.open(admin, "admin_create_shop", Map.of(), null, context -> {
+                    var values = context.submission().values();
                     String rawId = String.valueOf(values.getOrDefault("shop_id", "")).trim()
                             .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_\\-]", "_");
                     if (rawId.isBlank()) {
-                        admin.sendMessage(AetherText.render("<red>商店 ID 不能为空。"));
+                        messages.send(admin, "admin.shop-id-empty");
                         return;
                     }
                     String title = String.valueOf(values.getOrDefault("title", rawId));
@@ -128,8 +109,8 @@ public final class AdminShopEditor {
                                 if (onDone != null) onDone.run();
                             }, null);
                         } catch (Exception ex) {
-                            admin.getScheduler().run(plugin, _ -> admin.sendMessage(
-                                    AetherText.render("<red>✖ 创建商店失败: <gray>" + ex.getMessage())), null);
+                            admin.getScheduler().run(plugin, _ -> messages.send(
+                                    admin, "admin.shop-create-failed", ShopMessages.tag("error", safeError(ex))), null);
                         }
                     });
                 }
@@ -137,14 +118,8 @@ public final class AdminShopEditor {
     }
 
     public void deleteShop(Player admin, String shopId, @Nullable Runnable onDone) {
-        AetherDialogs.nativeDialogs().showConfirm(
-                plugin, admin,
-                AetherText.render("<red><bold>确认删除商店</bold>"),
-                AetherText.render("<gray>确定要删除商店 <white>" + shopId + " <gray>(删除对应 YAML 文件并热重载)？"),
-                AetherText.render("<red>确认删除"),
-                AetherText.render("<gray>取消"),
-                DialogOptions.DEFAULT,
-                () -> Bukkit.getAsyncScheduler().runNow(plugin, _ -> {
+        dialogs.open(admin, "admin_delete_shop", Map.of("shop_id", shopId), null,
+                _ -> Bukkit.getAsyncScheduler().runNow(plugin, _ -> {
                     try {
                         ShopDsl.ShopSpec spec = market.catalog().shops().get(shopId);
                         Path file = (spec != null && spec.sourceFile() != null)
@@ -157,8 +132,8 @@ public final class AdminShopEditor {
                             if (onDone != null) onDone.run();
                         }, null);
                     } catch (Exception ex) {
-                        admin.getScheduler().run(plugin, _ -> admin.sendMessage(
-                                AetherText.render("<red>✖ 删除失败: <gray>" + ex.getMessage())), null);
+                        admin.getScheduler().run(plugin, _ -> messages.send(
+                                admin, "admin.delete-failed", ShopMessages.tag("error", safeError(ex))), null);
                     }
                 })
         );
@@ -177,7 +152,7 @@ public final class AdminShopEditor {
     private void openAddProductDialog(Player admin, String shopId, ItemStack sourceItem,
                                       @Nullable Runnable onDone, boolean cutConfirmed, @Nullable Boolean demoteChoice) {
         if (sourceItem == null || sourceItem.getType().isAir()) {
-            admin.sendMessage(AetherText.render("<red>请手持或点击背包中的有效物品进行上架！"));
+            messages.send(admin, "admin.invalid-item");
             return;
         }
         ShopDsl.ShopSpec shop = market.catalog().shops().get(shopId);
@@ -198,7 +173,7 @@ public final class AdminShopEditor {
 
         if (atomShop) {
             if (emc == null || itemKey == null) {
-                admin.sendMessage(AetherText.render("<red>EMC 目录尚未就绪或无法识别该物品。"));
+                messages.send(admin, "admin.emc-not-ready");
                 return;
             }
             var eligibility = com.aether.shop.engine.emc.AtomEligibilityValidator.validate(
@@ -219,21 +194,10 @@ public final class AdminShopEditor {
                                 .flatMap(in -> in.alternatives().stream())
                                 .findFirst().orElse(null);
                         var rawEntry = rawKey == null ? null : emc.items().get(rawKey);
-                        List<QuickAction> quick = new ArrayList<>();
-                        if (rawEntry != null) {
-                            quick.add(new QuickAction("switch_raw",
-                                    AetherText.render("<yellow>改上架上游原料 (" + rawKey + ")")));
-                        }
-                        AetherDialogs.nativeDialogs().showActionForm(
-                                plugin, admin,
-                                AetherText.render("<aqua><bold>Plan A · 建立独立熔炼锚点</bold>"),
-                                AetherText.render("<gray>检测到 <white>" + itemKey + " <gray>可由上游矿石熔炼得到。\n"
-                                        + "<gray>继续上架将自动切断 <yellow>" + incomingCuts.size() + " <gray>条上游熔炼边并持久化至 emc_overrides.yml。"),
-                                List.of(), quick,
-                                AetherText.render("<green>切边并继续上架"),
-                                AetherText.render("<gray>取消"),
-                                DialogOptions.DEFAULT.withItemPreview(sourceItem.asOne(), null),
-                                (actionId, _) -> {
+                        dialogs.open(admin, "emc_cut", Map.of("item", sourceItem.asOne(), "item_id", itemKey,
+                                "cut_count", incomingCuts.size(), "has_raw", rawEntry != null, "raw", rawKey == null ? "" : rawKey),
+                                null, context -> {
+                                    String actionId = context.variable("row.argument");
                                     if ("switch_raw".equals(actionId) && rawEntry != null) {
                                         openAddProductDialog(admin, shopId, rawEntry.createStack(), onDone, false, null);
                                     } else {
@@ -248,20 +212,10 @@ public final class AdminShopEditor {
             }
 
             if (demoteChoice == null && !downstreamListed.isEmpty()) {
-                String joinedDown = String.join("、", downstreamListed);
-                AetherDialogs.nativeDialogs().showForm(
-                        plugin, admin,
-                        AetherText.render("<aqua><bold>Plan A · 检测到下游熔炼原子</bold>"),
-                        AetherText.render("<gray>下游产物 <yellow>" + joinedDown + " <gray>曾作为独立原子上架。\n"
-                                + "<gray>降级后会将旧池偏离均衡值的库存按配方比例平滑并入新原料池，并转为自动衍生品。"),
-                        List.of(new SelectField("smelting", AetherText.render("<gray>冲突处理方式"), List.of(
-                                new SelectOption("demote", AetherText.render("<green>[推荐] 降级下游原子并平滑合并库存"), true),
-                                new SelectOption("retain", AetherText.render("<yellow>保留下游独立锚点与现有切边"), false)))),
-                        AetherText.render("<green>继续上架"),
-                        AetherText.render("<gray>取消"),
-                        DialogOptions.DEFAULT.withItemPreview(sourceItem.asOne(), null),
-                        values -> openAddProductDialog(admin, shopId, sourceItem, onDone, cutConfirmed,
-                                "demote".equals(values.get("smelting")))
+                String joinedDown = String.join(dialogs.raw(admin, "common.list-separator"), downstreamListed);
+                dialogs.open(admin, "emc_demote", Map.of("item", sourceItem.asOne(), "downstream", joinedDown),
+                        null, context -> openAddProductDialog(admin, shopId, sourceItem, onDone, cutConfirmed,
+                                "demote".equals(context.submission().get("smelting", String.class)))
                 );
                 return;
             }
@@ -281,53 +235,35 @@ public final class AdminShopEditor {
         int suggestedSlot = findNextFreeSlot(shop);
         String suggestedId = uniqueProductId(shop, detected.defaultProductId());
 
-        List<SelectOption> modeOptions = new ArrayList<>();
-        modeOptions.add(new SelectOption("INLINE:EXPONENTIAL_AMM", AetherText.render("<green>单品独立曲线: 指数做市 (EXPONENTIAL_AMM)"), true));
-        modeOptions.add(new SelectOption("INLINE:LOGISTIC_SIGMOID", AetherText.render("<aqua>单品独立曲线: S型平滑 (LOGISTIC_SIGMOID)"), false));
-        modeOptions.add(new SelectOption("INLINE:HYPERBOLIC", AetherText.render("<yellow>单品独立曲线: 经典双曲线 (HYPERBOLIC)"), false));
-        modeOptions.add(new SelectOption("INLINE:PLAYER_SCALED", AetherText.render("<light_purple>单品独立曲线: 人数弹性 (PLAYER_SCALED)"), false));
-        modeOptions.add(new SelectOption("INLINE:FLAT", AetherText.render("<white>单品静态定价 (FLAT)"), false));
+        List<com.aether.dialog.DialogRegistry.Option> modeOptions = new ArrayList<>();
         for (String poolId : market.catalog().pools().keySet()) {
             if (!poolId.startsWith("inline:") && !demote
                     && (!atomShop || emc.graph().atoms().values().stream().noneMatch(atom -> atom.pool().equals(poolId)))) {
-                modeOptions.add(new SelectOption("POOL:" + poolId, AetherText.render("<gold>绑定共享池: " + poolId), false));
+                modeOptions.add(new com.aether.dialog.DialogRegistry.Option(
+                        "POOL:" + poolId,
+                        dialogs.render(admin, "ui-dialogs.admin-add-product.bind-pool", ShopMessages.tag("pool", poolId)),
+                        false));
             }
         }
-
-        List<FormField> fields = List.of(
-                new TextField("prod_id", AetherText.render("<aqua>商品 ID"), suggestedId, 48),
-                new TextField("slot", AetherText.render("<gold>菜单槽位 (0-44)"), String.valueOf(suggestedSlot), 6),
-                new SelectField("pricing_mode", AetherText.render("<green>定价模式 (独立曲线 / 共享池)"), modeOptions),
-                new TextField("base", AetherText.render("<gold>基准买价 (base-value)"), "100.0", 24),
-                new TextField("min", AetherText.render("<yellow>保底价 (min-value)"), "20.0", 24),
-                new TextField("max", AetherText.render("<red>天花板价 (max-value)"), "500.0", 24),
-                new TextField("median", AetherText.render("<aqua>均衡库存 (median)"), "2000", 24),
-                new TextField("spread", AetherText.render("<green>买卖点差率 (如 0.22)"), "0.22", 12),
-                new BooleanField("can_buy", AetherText.render("<green>允许玩家购买"), true),
-                new BooleanField("can_sell", AetherText.render("<yellow>允许玩家出售 (套用软衰减模板)"), true)
-        );
-
-        StringBuilder subtitle = new StringBuilder("<gray>支持为本商品直接生成独立价值曲线，或绑定已有共享流动性池");
+        var subtitle = net.kyori.adventure.text.Component.text()
+                .append(dialogs.render(admin, "ui-dialogs.admin-add-product.subtitle-base"));
         if (atomShop && finalPreviewUnlocks > 0) {
-            subtitle.append("\n<green>✦ 解锁预测: 上架后将立即自动解锁 <white>+").append(finalPreviewUnlocks).append(" <green>种合成衍生品！");
+            subtitle.append(net.kyori.adventure.text.Component.newline())
+                    .append(dialogs.render(admin, "ui-dialogs.admin-add-product.subtitle-unlock",
+                            ShopMessages.tag("count", finalPreviewUnlocks)));
         }
         if (atomShop && !sccSiblings.isEmpty()) {
-            subtitle.append("\n<aqua>⇄ 同环自动衍生: <white>").append(String.join("、", sccSiblings));
+            subtitle.append(net.kyori.adventure.text.Component.newline())
+                    .append(dialogs.render(admin, "ui-dialogs.admin-add-product.subtitle-scc",
+                            ShopMessages.tag("siblings", String.join(dialogs.raw(admin, "common.list-separator"), sccSiblings))));
         }
 
-        DialogOptions opts = DialogOptions.DEFAULT.withItemPreview(preview,
-                AetherText.render("<gray>目标商店: <aqua>" + shopId
-                        + " <dark_gray>| <gray>识别类型: <white>" + (detected.provider() != null ? detected.provider() + ":" + detected.providerId() : detected.material().name())));
-
-        AetherDialogs.nativeDialogs().showForm(
-                plugin, admin,
-                AetherText.render("<gradient:#34d399:#38bdf8><bold>上架新商品到 " + shopId + "</bold></gradient>"),
-                AetherText.render(subtitle.toString()),
-                fields,
-                AetherText.render("<green>确认上架并热重载"),
-                AetherText.render("<red>取消"),
-                opts,
-                values -> {
+        String provider = detected.provider() != null ? detected.provider() + ":" + detected.providerId() : detected.material().name();
+        dialogs.open(admin, "admin_add_product", Map.of("shop_id", shopId, "source_item", preview,
+                "product_id", suggestedId, "slot", suggestedSlot, "pricing_options", new ShopDialogHost.DialogOptions(modeOptions),
+                "provider", provider, "subtitle", subtitle.build()), null,
+                context -> {
+                    var values = context.submission().values();
                     String prodId = String.valueOf(values.getOrDefault("prod_id", suggestedId)).trim()
                             .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_\\-]", "_");
                     if (prodId.isBlank()) prodId = suggestedId;
@@ -341,12 +277,16 @@ public final class AdminShopEditor {
                     boolean canBuy = !(values.get("can_buy") instanceof Boolean b) || b;
                     boolean canSell = !(values.get("can_sell") instanceof Boolean b) || b;
                     final String finalProdId = prodId;
+                    final Locale adminLocale = messages.resolveLocale(admin);
 
                     Bukkit.getAsyncScheduler().runNow(plugin, _ -> {
                         try {
-                            if (atomShop && market.emc() != emc) throw new IllegalStateException("配方目录已更新，请重新上架");
-                            if (atomShop && market.configuredCatalog().findProduct(shopId, finalProdId) != null)
-                                throw new IllegalArgumentException("商品 ID 已存在");
+                            if (atomShop && market.emc() != emc) {
+                                throw new IllegalStateException(messages.raw(adminLocale, "admin.emc-catalog-updated", "admin.emc-catalog-updated"));
+                            }
+                            if (atomShop && market.configuredCatalog().findProduct(shopId, finalProdId) != null) {
+                                throw new IllegalArgumentException(messages.raw(adminLocale, "admin.product-id-exists", "admin.product-id-exists"));
+                            }
                             Path file = shop.sourceFile() != null
                                     ? shop.sourceFile()
                                     : dataDir.resolve("shops").resolve(shopId + ".yml");
@@ -441,14 +381,15 @@ public final class AdminShopEditor {
                                         ShopMessages.tag("shop", shopId),
                                         ShopMessages.tag("slot", slot));
                                 if (atomShop && finalPreviewUnlocks > 0) {
-                                    admin.sendMessage(AetherText.render("<green>✦ 已上架基础原子 <white>" + itemKey
-                                            + " <green>，系统正在热推算并解锁约 <aqua>+" + finalPreviewUnlocks + " <green>种合成衍生品！"));
+                                    messages.send(admin, "admin.emc-atom-added",
+                                            ShopMessages.tag("item", itemKey),
+                                            ShopMessages.tag("count", finalPreviewUnlocks));
                                 }
                                 if (onDone != null) onDone.run();
                             }, null);
                         } catch (Exception ex) {
-                            admin.getScheduler().run(plugin, _ -> admin.sendMessage(
-                                    AetherText.render("<red>✖ 上架失败: <gray>" + ex.getMessage())), null);
+                            admin.getScheduler().run(plugin, _ -> messages.send(
+                                    admin, "admin.add-failed", ShopMessages.tag("error", safeError(ex))), null);
                         }
                     });
                 }
@@ -459,34 +400,26 @@ public final class AdminShopEditor {
             Player admin, String shopId, ItemStack sourceItem, String itemKey,
             com.aether.shop.engine.emc.AtomEligibilityValidator.Result eligibility,
             com.aether.shop.plugin.emc.EmcCatalog emc, @Nullable Runnable onDone) {
-        StringBuilder body = new StringBuilder();
-        body.append("<red>EMC 模式下仅允许上架基础原子或不可合成物！\n");
+        var body = net.kyori.adventure.text.Component.text()
+                .append(dialogs.render(admin, "ui-dialogs.emc-rejected.header"));
         if (!eligibility.sccSiblings().isEmpty()
                 && eligibility.sccSiblings().stream().anyMatch(emc.graph().atoms()::containsKey)) {
             String anchor = eligibility.sccSiblings().stream().filter(emc.graph().atoms()::containsKey).findFirst().orElse("");
-            body.append("<gray>该物品与已上架原子 <aqua>").append(anchor).append(" <gray>属于同一可逆合成环，已自动衍生无需重复上架。\n");
+            body.append(net.kyori.adventure.text.Component.newline())
+                    .append(dialogs.render(admin, "ui-dialogs.emc-rejected.scc-note", ShopMessages.tag("anchor", anchor)));
         } else if (eligibility.dependencyTree() != null) {
-            body.append("<gray>合成依赖树:\n");
-            formatTree(eligibility.dependencyTree(), "", body, new int[]{10});
+            body.append(net.kyori.adventure.text.Component.newline())
+                    .append(dialogs.render(admin, "ui-dialogs.emc-rejected.dep-tree"));
+            formatTree(eligibility.dependencyTree(), "", body, new int[]{10}, admin);
         }
-        List<QuickAction> quick = new ArrayList<>();
         List<String> clickableMissing = eligibility.missingRootAtoms().stream()
-                .filter(k -> emc.items().containsKey(k))
-                .limit(3)
-                .toList();
-        for (int i = 0; i < clickableMissing.size(); i++) {
-            String mk = clickableMissing.get(i);
-            quick.add(new QuickAction("add_" + i, AetherText.render("<green>上架缺失原子: <white>" + mk)));
-        }
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, admin,
-                AetherText.render("<red><bold>无法直接上架衍生品: " + itemKey + "</bold>"),
-                AetherText.render(body.toString().stripTrailing()),
-                List.of(), quick,
-                AetherText.render("<aqua>在聊天栏输出完整依赖树"),
-                AetherText.render("<gray>关闭"),
-                DialogOptions.DEFAULT.withItemPreview(sourceItem.asOne(), null),
-                (actionId, _) -> {
+                .filter(k -> emc.items().containsKey(k)).limit(3).toList();
+        var quick = java.util.stream.IntStream.range(0, clickableMissing.size())
+                .mapToObj(index -> Map.<String, Object>of("id", "add_" + index, "item", clickableMissing.get(index))).toList();
+        dialogs.open(admin, "emc_rejected", Map.of("item", sourceItem.asOne(), "item_id", itemKey,
+                "details", body.build(), "buttons", new ShopDialogHost.DialogRows(quick)),
+                null, context -> {
+                    String actionId = context.variable("row.argument");
                     if (actionId != null && actionId.startsWith("add_")) {
                         int idx = Integer.parseInt(actionId.substring(4));
                         if (idx >= 0 && idx < clickableMissing.size()) {
@@ -502,14 +435,18 @@ public final class AdminShopEditor {
         );
     }
 
-    private static void formatTree(com.aether.shop.engine.emc.AtomEligibilityValidator.DependencyNode node,
-                                   String indent, StringBuilder sb, int[] budget) {
+    private void formatTree(com.aether.shop.engine.emc.AtomEligibilityValidator.DependencyNode node,
+                            String indent, net.kyori.adventure.text.TextComponent.Builder out, int[] budget, Player admin) {
         if (budget[0]-- <= 0) return;
-        String badge = node.listed() ? "<green>✔ 已上架"
-                : (node.derived() ? "<aqua>◈ 已衍生" : (node.cuttableSmelting() ? "<yellow>⚡ 可切边熔炼" : "<red>✖ 未上架"));
-        sb.append("<dark_gray>").append(indent).append("· ").append(badge).append(" <white>").append(node.item()).append("\n");
+        String badgeKey = node.listed() ? "ui-dialogs.emc-rejected.badge-listed"
+                : (node.derived() ? "ui-dialogs.emc-rejected.badge-derived"
+                : (node.cuttableSmelting() ? "ui-dialogs.emc-rejected.badge-cuttable" : "ui-dialogs.emc-rejected.badge-unlisted"));
+        out.append(net.kyori.adventure.text.Component.newline())
+                .append(net.kyori.adventure.text.Component.text(indent + "· ", net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY))
+                .append(dialogs.render(admin, badgeKey))
+                .append(net.kyori.adventure.text.Component.text(" " + node.item(), net.kyori.adventure.text.format.NamedTextColor.WHITE));
         for (var child : node.children()) {
-            formatTree(child, indent + "  ", sb, budget);
+            formatTree(child, indent + "  ", out, budget, admin);
         }
     }
 
@@ -532,23 +469,16 @@ public final class AdminShopEditor {
                     if (onDone != null) onDone.run();
                 }, null);
             } catch (Exception ex) {
-                admin.getScheduler().run(plugin, _ -> admin.sendMessage(
-                        AetherText.render("<red>✖ 下架失败: <gray>" + ex.getMessage())), null);
+                admin.getScheduler().run(plugin, _ -> messages.send(
+                        admin, "admin.remove-failed", ShopMessages.tag("error", safeError(ex))), null);
             }
         });
     }
 
     public void openMoveSlotDialog(Player admin, ShopDsl.ProductSpec prod, @Nullable Runnable onDone) {
-        AetherDialogs.nativeDialogs().showTextInput(
-                plugin, admin,
-                AetherText.render("<aqua><bold>修改商品槽位</bold>"),
-                AetherText.render("<gray>为商品 <white>" + prod.productId() + " <gray>输入新槽位 (0~44)"),
-                String.valueOf(prod.slot()),
-                AetherText.render("<green>移动槽位"),
-                AetherText.render("<gray>取消"),
-                DialogOptions.DEFAULT.withItemPreview(prod.displayItem().createStack(), null),
-                raw -> {
-                    int nextSlot = (int) Math.clamp(parseLong(raw, prod.slot()), 0L, 44L);
+        dialogs.open(admin, "admin_move_slot", Map.of("item", prod.displayItem().createStack(),
+                "product_id", prod.productId(), "slot", prod.slot()), null, context -> {
+                    int nextSlot = Math.toIntExact(context.submission().require("slot", Long.class));
                     ShopDsl.ShopSpec shop = market.catalog().shops().get(prod.shopId());
                     if (shop == null) return;
                     Bukkit.getAsyncScheduler().runNow(plugin, _ -> {
@@ -566,8 +496,8 @@ public final class AdminShopEditor {
                                 if (onDone != null) onDone.run();
                             }, null);
                         } catch (Exception ex) {
-                            admin.getScheduler().run(plugin, _ -> admin.sendMessage(
-                                    AetherText.render("<red>✖ 移动失败: <gray>" + ex.getMessage())), null);
+                            admin.getScheduler().run(plugin, _ -> messages.send(
+                                    admin, "admin.move-failed", ShopMessages.tag("error", safeError(ex))), null);
                         }
                     });
                 }
@@ -601,40 +531,21 @@ public final class AdminShopEditor {
         String currentCurve = spec.curve().getClass().getSimpleName().toUpperCase(Locale.ROOT);
         boolean isInline = poolId.startsWith("inline:");
 
-        List<FormField> fields = List.of(
-                new SelectField("curve", AetherText.render("<aqua>价格曲线"), List.of(
-                        new SelectOption("EXPONENTIAL_AMM", AetherText.render("EXPONENTIAL_AMM (指数做市)"), currentCurve.contains("EXPONENTIAL")),
-                        new SelectOption("LOGISTIC_SIGMOID", AetherText.render("LOGISTIC_SIGMOID (S型平滑)"), currentCurve.contains("LOGISTIC")),
-                        new SelectOption("HYPERBOLIC", AetherText.render("HYPERBOLIC (双曲线)"), currentCurve.contains("HYPERBOLIC")),
-                        new SelectOption("PLAYER_SCALED", AetherText.render("PLAYER_SCALED (在线人数弹性)"), currentCurve.contains("PLAYER")),
-                        new SelectOption("FLAT", AetherText.render("FLAT (静态定价)"), currentCurve.contains("FLAT"))
-                )),
-                new TextField("base", AetherText.render("<gold>基准价 (base-value)"), String.valueOf(initBase), 24),
-                new TextField("min", AetherText.render("<yellow>保底价 (min-value)"), String.valueOf(initMin), 24),
-                new TextField("max", AetherText.render("<red>天花板价 (max-value)"), String.valueOf(initMax), 24),
-                new TextField("median", AetherText.render("<aqua>均衡库存 (median)"), String.valueOf(spec.baseMedian()), 24),
-                new TextField("spread", AetherText.render("<green>买卖点差率 (0.0~0.85)"), String.valueOf(spec.spreadRate()), 16),
-                new BooleanField("reversion", AetherText.render("<gray>开启壁钟均值回归"), spec.surplusHalfLifeSec() < 1e8)
-        );
-
-        DialogOptions opts = DialogOptions.DEFAULT.withItemPreview(
-                previewProduct != null ? previewProduct.displayItem().createStack() : null,
-                AetherText.render("<gray>编辑目标: <aqua>" + poolId));
-
-        List<QuickAction> quick = previewProduct != null
-                ? List.of(new QuickAction("edit_product", AetherText.render("<light_purple>编辑商品限购 / 虚拟开关 / 买卖动作")))
-                : List.of();
-
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, admin,
-                AetherText.render(isInline ? "<green><bold>单品独立曲线编辑器</bold>" : "<gradient:#38bdf8:#a78bfa><bold>共享流动性池编辑器</bold></gradient>"),
-                AetherText.render("<gray>异步写回 YAML 并立即热重载"),
-                fields,
-                quick,
-                AetherText.render("<green>保存并热重载"),
-                AetherText.render("<red>取消"),
-                opts,
-                (actionId, values) -> {
+        String curveType = switch (currentCurve) {
+            case "LOGISTICSIGMOID" -> "LOGISTIC_SIGMOID";
+            case "HYPERBOLIC" -> "HYPERBOLIC";
+            case "PLAYERSCALED" -> "PLAYER_SCALED";
+            case "FLAT" -> "FLAT";
+            default -> "EXPONENTIAL_AMM";
+        };
+        var vars = new java.util.HashMap<String, Object>(Map.of("pool", poolId, "curve", curveType,
+                "base", initBase, "min", initMin, "max", initMax, "median", spec.baseMedian(),
+                "spread", spec.spreadRate(), "reversion", spec.surplusHalfLifeSec() < 1e8,
+                "inline", isInline, "has_product", previewProduct != null));
+        if (previewProduct != null) vars.put("item", previewProduct.displayItem().createStack());
+        dialogs.open(admin, "admin_pool", vars, null, context -> {
+                    String actionId = context.variable("row.argument");
+                    var values = context.submission().values();
                     if ("edit_product".equals(actionId) && previewProduct != null) {
                         openProductSettingsEditor(admin, previewProduct);
                         return;
@@ -683,12 +594,11 @@ public final class AdminShopEditor {
                             }
                             yml.save(file.toFile());
                             onCatalogMutated.run();
-                            admin.getScheduler().run(plugin, _ -> admin.sendMessage(AetherText.render(
-                                    "<green>✔ 已保存价值曲线 <aqua>" + poolId + " <green>并完成热重载！"
-                            )), null);
+                            admin.getScheduler().run(plugin, _ -> messages.send(
+                                    admin, "admin.pool-saved", ShopMessages.tag("pool", poolId)), null);
                         } catch (Exception ex) {
-                            admin.getScheduler().run(plugin, _ -> admin.sendMessage(AetherText.render(
-                                    "<red>✖ 保存失败: <gray>" + ex.getMessage())), null);
+                            admin.getScheduler().run(plugin, _ -> messages.send(
+                                    admin, "admin.save-failed", ShopMessages.tag("error", safeError(ex))), null);
                         }
                     });
                 }
@@ -704,30 +614,14 @@ public final class AdminShopEditor {
     }
 
     public void openProductSettingsEditor(Player admin, ShopDsl.ProductSpec prod) {
-        List<FormField> fields = List.of(
-                new TextField("slot", AetherText.render("<gold>菜单槽位 (0-44)"), String.valueOf(prod.slot()), 6),
-                new TextField("p_buy", AetherText.render("<aqua>个人限购 (-1=无限)"), String.valueOf(prod.limits().player().maxBuy()), 16),
-                new TextField("p_sell", AetherText.render("<aqua>个人限售 (-1=无限)"), String.valueOf(prod.limits().player().maxSell()), 16),
-                new TextField("s_buy", AetherText.render("<gold>全服限购 (-1=无限)"), String.valueOf(prod.limits().server().maxBuy()), 16),
-                new BooleanField("can_buy", AetherText.render("<green>允许购买"), prod.canBuy()),
-                new BooleanField("can_sell", AetherText.render("<yellow>允许出售"), prod.canSell()),
-                new BooleanField("give_item", AetherText.render("<light_purple>发放实体物品 (关闭=纯指令/虚拟权益商品)"), prod.giveItem()),
-                new TextField("on_buy", AetherText.render("<green>购买动作 (多条用 ; 分隔，支持 console:/command:/tell:)"),
-                        String.join("; ", prod.onBuyRaw()), 512),
-                new TextField("on_sell", AetherText.render("<yellow>出售动作 (多条用 ; 分隔)"),
-                        String.join("; ", prod.onSellRaw()), 512)
-        );
-
-        AetherDialogs.nativeDialogs().showForm(
-                plugin, admin,
-                AetherText.render("<aqua><bold>商品配置与动作编辑器</bold>"),
-                AetherText.render("<gray>编辑商品: <white>" + prod.qualifiedId()
-                        + "\n<dark_gray>可用变量: {player} {uuid} {amount} {price} {price_raw} {shop_id} {product_id}"),
-                fields,
-                AetherText.render("<green>保存并热重载"),
-                AetherText.render("<red>取消"),
-                DialogOptions.DEFAULT.withItemPreview(prod.displayItem().createStack(), null),
-                values -> Bukkit.getAsyncScheduler().runNow(plugin, _ -> {
+        var vars = Map.ofEntries(Map.entry("item", prod.displayItem().createStack()), Map.entry("product_id", prod.qualifiedId()),
+                Map.entry("slot", prod.slot()), Map.entry("p_buy", prod.limits().player().maxBuy()),
+                Map.entry("p_sell", prod.limits().player().maxSell()), Map.entry("s_buy", prod.limits().server().maxBuy()),
+                Map.entry("can_buy", prod.canBuy()), Map.entry("can_sell", prod.canSell()), Map.entry("give_item", prod.giveItem()),
+                Map.entry("on_buy", String.join("; ", prod.onBuyRaw())), Map.entry("on_sell", String.join("; ", prod.onSellRaw())));
+        dialogs.open(admin, "admin_product", vars, null, context -> {
+            var values = context.submission().values();
+            Bukkit.getAsyncScheduler().runNow(plugin, _ -> {
                     try {
                         ShopDsl.ShopSpec sp = market.catalog().shops().get(prod.shopId());
                         Path file = (sp != null && sp.sourceFile() != null)
@@ -750,15 +644,14 @@ public final class AdminShopEditor {
                         yml.set(basePath + ".on-sell", onSellLines.isEmpty() ? null : onSellLines);
                         yml.save(file.toFile());
                         onCatalogMutated.run();
-                        admin.getScheduler().run(plugin, _ -> admin.sendMessage(AetherText.render(
-                                "<green>✔ 已更新商品 <white>" + prod.qualifiedId() + " <green>并完成热重载！"
-                        )), null);
+                        admin.getScheduler().run(plugin, _ -> messages.send(
+                                admin, "admin.product-updated", ShopMessages.tag("id", prod.qualifiedId())), null);
                     } catch (Exception ex) {
-                        admin.getScheduler().run(plugin, _ -> admin.sendMessage(AetherText.render(
-                                "<red>✖ 保存失败: <gray>" + ex.getMessage())), null);
+                        admin.getScheduler().run(plugin, _ -> messages.send(
+                                admin, "admin.save-failed", ShopMessages.tag("error", safeError(ex))), null);
                     }
-                })
-        );
+                });
+        });
     }
 
     private static List<String> splitActionLines(@Nullable Object raw) {
@@ -776,28 +669,18 @@ public final class AdminShopEditor {
     public void openPromoDialog(Player admin, String poolId, @Nullable Runnable onDone) {
         var cur = market.activePromotions().get(poolId);
         String curPct = cur != null ? String.valueOf((int) Math.round(cur.buyDiscountRate() * 100.0)) : "15";
-        List<FormField> fields = List.of(
-                new TextField("pct", AetherText.render("<gold>买入折扣百分比 (0=关闭, 最大 80)"), curPct, 8),
-                new TextField("hours", AetherText.render("<aqua>持续小时数 (0=永久)"), "4", 8),
-                new TextField("label", AetherText.render("<light_purple>促销标签"), cur != null ? cur.label() : "限时特惠", 32)
-        );
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, admin,
-                AetherText.render("<light_purple><bold>限时促销设置: " + poolId + "</bold>"),
-                AetherText.render("<gray>开启买价折扣时，回收价将自动同步钳制以根除打折套利"),
-                fields,
-                List.of(new QuickAction("clear", AetherText.render("<red>关闭当前促销"))),
-                AetherText.render("<green>应用促销"),
-                AetherText.render("<gray>取消"),
-                DialogOptions.DEFAULT.withColumns(1),
-                (actionId, values) -> {
+        String defaultLabel = dialogs.raw(admin, "ui-dialogs.admin-promo.default-label");
+        dialogs.open(admin, "admin_promo", Map.of("pool", poolId, "pct", curPct,
+                "label", (cur == null || cur.label() == null || cur.label().isBlank()) ? defaultLabel : cur.label()), null, context -> {
+                    String actionId = context.variable("row.argument");
+                    var values = context.submission().values();
                     if ("clear".equals(actionId)) {
                         market.clearPoolPromotion(poolId);
                         messages.send(admin, "promo.cleared", ShopMessages.tag("pool", poolId));
                     } else {
                         double pct = Math.clamp(parsePositive(values.get("pct"), 0.0), 0.0, 80.0);
                         long hours = Math.max(0L, parseLong(values.get("hours"), 4L));
-                        String label = String.valueOf(values.getOrDefault("label", "限时特惠"));
+                        String label = String.valueOf(values.getOrDefault("label", defaultLabel));
                         if (pct <= 0.0) {
                             market.clearPoolPromotion(poolId);
                             messages.send(admin, "promo.cleared", ShopMessages.tag("pool", poolId));
@@ -817,16 +700,10 @@ public final class AdminShopEditor {
         if (pool == null) return;
         double cur = pool.effectiveStock(System.currentTimeMillis());
         double med = pool.effectiveMedian();
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, admin,
-                AetherText.render("<aqua><bold>市场池库存干预: " + poolId + "</bold>"),
-                AetherText.render("<gray>当前有效库存: <white>" + Math.round(cur) + " <dark_gray>| <gray>均衡中位数: <gold>" + Math.round(med)),
-                List.of(new TextField("stock", AetherText.render("<gold>目标库存值"), String.valueOf(Math.round(cur)), 24)),
-                List.of(new QuickAction("reset", AetherText.render("<green>重置为均衡中位数 (" + Math.round(med) + ")"))),
-                AetherText.render("<green>确认调整"),
-                AetherText.render("<gray>取消"),
-                DialogOptions.DEFAULT.withColumns(1),
-                (actionId, values) -> {
+        dialogs.open(admin, "admin_stock", Map.of("pool", poolId, "stock", Math.round(cur), "median", Math.round(med)),
+                null, context -> {
+                    String actionId = context.variable("row.argument");
+                    var values = context.submission().values();
                     double target = "reset".equals(actionId) ? med : Math.max(1.0, parsePositive(values.get("stock"), cur));
                     if (market.setPoolStock(poolId, target)) {
                         messages.send(admin, "admin.pool-stock-updated",
@@ -893,5 +770,9 @@ public final class AdminShopEditor {
         } catch (NumberFormatException ignored) {
             return fallback;
         }
+    }
+
+    private static String safeError(Throwable ex) {
+        return ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
     }
 }

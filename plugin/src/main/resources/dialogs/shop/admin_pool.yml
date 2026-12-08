@@ -1,0 +1,31 @@
+title: '<lang:ui-dialogs.admin-pool.title>'
+permission: aethershop.admin
+options: {after-action: close}
+body:
+  item: {type: item, item-ref: '{item}', description: '<lang:ui-dialogs.admin-pool.item-desc>'}
+  details: '<lang:ui-dialogs.admin-pool.details>'
+inputs:
+  curve:
+    type: single-option
+    label: '<lang:ui-dialogs.admin-pool.curve>'
+    initial: '{curve}'
+    options:
+      EXPONENTIAL_AMM: '<lang:ui-dialogs.admin-pool.curve-exp>'
+      LOGISTIC_SIGMOID: '<lang:ui-dialogs.admin-pool.curve-sig>'
+      HYPERBOLIC: '<lang:ui-dialogs.admin-pool.curve-hyp>'
+      PLAYER_SCALED: '<lang:ui-dialogs.admin-pool.curve-ps>'
+      FLAT: '<lang:ui-dialogs.admin-pool.curve-flat>'
+  base: {type: number-field, format: decimal, min: 0.01, label: '<lang:ui-dialogs.admin-pool.base>', initial: '{base}'}
+  min: {type: number-field, format: decimal, min: 0.01, label: '<lang:ui-dialogs.admin-add-product.min>', initial: '{min}'}
+  max: {type: number-field, format: decimal, min: 0.01, label: '<lang:ui-dialogs.admin-add-product.max>', initial: '{max}'}
+  median: {type: number-field, format: decimal, min: 1, label: '<lang:ui-dialogs.admin-add-product.median>', initial: '{median}'}
+  spread: {type: number-field, format: decimal, min: 0, max: 0.85, label: '<lang:ui-dialogs.admin-add-product.spread>', initial: '{spread}'}
+  reversion: {type: boolean, label: '<lang:ui-dialogs.admin-pool.reversion>', initial: '{reversion}'}
+buttons:
+  edit:
+    condition: '{has_product} == true'
+    label: '<lang:ui-dialogs.admin-pool.edit-product>'
+    validate: false
+    actions: ['call: shop:submit edit_product']
+  submit: {label: '<lang:ui-dialogs.common.save-reload>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.cancel-red>'}

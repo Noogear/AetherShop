@@ -165,12 +165,12 @@ public final class TransactionPipeline implements AutoCloseable {
 
     /** Executes maximum legal sell for {@code prod} using {@link com.aether.shop.engine.pricing.MaxSellSolver}. */
     public TradeResult executeMaxSell(Player player, ShopDsl.ProductSpec prod, TxChannel channel) {
-        if (player == null || prod == null) return TradeResult.fail("INVALID_REQUEST", null, "Invalid request");
+        if (player == null || prod == null) return TradeResult.fail("INVALID_REQUEST", null, failReason(player, "shop.fail.invalid-request"));
         int owned = InventoryOps.countMatching(player.getInventory(), prod.displayItem().signature(), false);
         int maxLegal = market.solveMaxSellable(player.getUniqueId(), prod, owned, System.currentTimeMillis());
         if (maxLegal <= 0) {
             return TradeResult.fail(owned <= 0 ? "INSUFFICIENT_ITEMS" : "LIMIT_REACHED", null,
-                    owned <= 0 ? "背包中没有可出售的该物品" : "已达到当前收购上限");
+                    failReason(player, owned <= 0 ? "shop.fail.no-sellable-item" : "shop.fail.sell-limit"));
         }
         return executeServerTrade(player, prod, TradeSide.SELL, channel, maxLegal);
     }
@@ -209,29 +209,29 @@ public final class TransactionPipeline implements AutoCloseable {
     /** Executes an atomic server shop BUY or SELL transaction (must be called on the player's entity thread). */
     public TradeResult executeServerTrade(Player player, ShopDsl.ProductSpec prod, TradeSide side, TxChannel channel, int quantity) {
         if (player == null || prod == null || quantity <= 0) {
-            return TradeResult.fail("INVALID_REQUEST", null, "Invalid trade request");
+            return TradeResult.fail("INVALID_REQUEST", null, failReason(player, "shop.fail.invalid-request"));
         }
         var current = market.catalog().findProduct(prod.shopId(), prod.productId());
         if (current == null || (side == TradeSide.BUY ? !current.canBuy() : !current.canSell())) {
-            return TradeResult.fail("UNAVAILABLE", null, "Product is unavailable");
+            return TradeResult.fail("UNAVAILABLE", null, failReason(player, "shop.fail.unavailable"));
         }
         var shop = market.catalog().shops().get(current.shopId());
         if (shop != null && shop.permission() != null && !player.hasPermission(shop.permission())) {
-            return TradeResult.fail("CONDITION_FAILED", null, "Shop permission required");
+            return TradeResult.fail("CONDITION_FAILED", null, failReason(player, "shop.fail.permission-required"));
         }
         prod = current;
         EconomyLedgerService ledger = ledgerSupplier.get();
         if (ledger == null) {
-            return TradeResult.fail("ECONOMY_UNAVAILABLE", null, "Economy ledger offline");
+            return TradeResult.fail("ECONOMY_UNAVAILABLE", null, failReason(player, "shop.fail.economy-unavailable"));
         }
         var actorPermit = gate.tryAcquire("shop_actor", player.getUniqueId().toString(), LEASE).orElse(null);
         if (actorPermit == null) {
-            return TradeResult.fail("BUSY", null, "Another trade is already in progress");
+            return TradeResult.fail("BUSY", null, failReason(player, "shop.fail.actor-busy"));
         }
         try (actorPermit) {
             var prodPermit = gate.tryAcquire("shop_product", prod.qualifiedId(), LEASE).orElse(null);
             if (prodPermit == null) {
-                return TradeResult.fail("BUSY", null, "Product is busy, retry");
+                return TradeResult.fail("BUSY", null, failReason(player, "shop.fail.product-busy"));
             }
             try (prodPermit) {
                 return side == TradeSide.BUY
@@ -250,21 +250,21 @@ public final class TransactionPipeline implements AutoCloseable {
         if (!checkConditions(player, prod, true, prog, nowMs)) {
             runPlan(player, prod.failActions().getOrDefault("CONDITION_FAILED", ReactionPlan.EMPTY),
                     prod, prog, nowMs, TradeSide.BUY, channel, quantity, null, 0);
-            return TradeResult.fail("CONDITION_FAILED", null, "Conditions not met");
+            return TradeResult.fail("CONDITION_FAILED", null, failReason(player, "shop.fail.condition-failed"));
         }
 
         // 2. Server & Player limit checks
         if (!checkLimits(pid, prod, true, quantity, nowMs)) {
             runPlan(player, prod.failActions().getOrDefault("LIMIT_REACHED", ReactionPlan.EMPTY),
                     prod, prog, nowMs, TradeSide.BUY, channel, quantity, null, 0);
-            return TradeResult.fail("LIMIT_REACHED", null, "Purchase limit reached");
+            return TradeResult.fail("LIMIT_REACHED", null, failReason(player, "shop.fail.buy-limit"));
         }
 
         // 3. Pure Quote + Cancellable PreShopTradeEvent
         long quoteEpoch = market.priceEpoch();
         TradeQuote quote = quoteServerProduct(prod, TradeSide.BUY, channel, pid, quantity, false);
         if (quote == null) {
-            return TradeResult.fail("UNAVAILABLE", null, "Product cannot be bought");
+            return TradeResult.fail("UNAVAILABLE", null, failReason(player, "shop.fail.cannot-buy"));
         }
         if (Bukkit.getServer() != null) {
             PreShopTradeEvent pre = new PreShopTradeEvent(player, quote);
@@ -278,7 +278,7 @@ public final class TransactionPipeline implements AutoCloseable {
         }
 
         if ("emc".equals(prod.shopId()) && quoteEpoch != market.priceEpoch()) {
-            return TradeResult.fail("BUSY", quote, "Market changed while quoting");
+            return TradeResult.fail("BUSY", quote, failReason(player, "shop.fail.market-changed"));
         }
 
         // 4. Phase 1: Resolve EntryGroup mode (ALL / ANY / WEIGHTED_RANDOM) & take required item-costs atomically
@@ -296,7 +296,7 @@ public final class TransactionPipeline implements AutoCloseable {
                     for (var prev : takenBarters) prev.rollback(player.getInventory());
                     runPlan(player, prod.failActions().getOrDefault("INSUFFICIENT_ITEMS", ReactionPlan.EMPTY),
                             prod, prog, nowMs, TradeSide.BUY, channel, quantity, quote, 0);
-                    return TradeResult.fail("INSUFFICIENT_ITEMS", quote, "Missing required barter items");
+                    return TradeResult.fail("INSUFFICIENT_ITEMS", quote, failReason(player, "shop.fail.missing-barter"));
                 }
                 takenBarters.add(take);
             } else if (entry instanceof ShopDsl.ActionEntry ae) {
@@ -307,7 +307,7 @@ public final class TransactionPipeline implements AutoCloseable {
         // 5. Phase 2: Atomic multi-currency expense routing (PLAYER + Island Treasury -> TAX_SINK)
         if (!quote.currencyLegs().isEmpty() && !settleComposite(ledger, quote, pid)) {
             for (var receipt : takenBarters) receipt.rollback(player.getInventory());
-            return TradeResult.fail("INSUFFICIENT_FUNDS", quote, "Could not debit mixed currency costs");
+            return TradeResult.fail("INSUFFICIENT_FUNDS", quote, failReason(player, "shop.fail.mixed-currency-debit"));
         }
         List<CurrencyCharge> charged = new ArrayList<>();
         for (CurrencyCharge ch : currencyCharges) {
@@ -330,7 +330,7 @@ public final class TransactionPipeline implements AutoCloseable {
                 for (var prev : takenBarters) prev.rollback(player.getInventory());
                 runPlan(player, prod.failActions().getOrDefault("INSUFFICIENT_FUNDS", ReactionPlan.EMPTY),
                         prod, prog, nowMs, TradeSide.BUY, channel, quantity, quote, 0);
-                return TradeResult.fail("INSUFFICIENT_FUNDS", quote, "Insufficient funds");
+                return TradeResult.fail("INSUFFICIENT_FUNDS", quote, failReason(player, "shop.fail.insufficient-funds"));
             }
             charged.add(ch);
         }
@@ -381,18 +381,18 @@ public final class TransactionPipeline implements AutoCloseable {
         if (!checkConditions(player, prod, false, prog, nowMs)) {
             runPlan(player, prod.failActions().getOrDefault("CONDITION_FAILED", ReactionPlan.EMPTY),
                     prod, prog, nowMs, TradeSide.SELL, channel, quantity, null, 0);
-            return TradeResult.fail("CONDITION_FAILED", null, "Conditions not met");
+            return TradeResult.fail("CONDITION_FAILED", null, failReason(player, "shop.fail.condition-failed"));
         }
         if (!checkLimits(pid, prod, false, quantity, nowMs)) {
             runPlan(player, prod.failActions().getOrDefault("LIMIT_REACHED", ReactionPlan.EMPTY),
                     prod, prog, nowMs, TradeSide.SELL, channel, quantity, null, 0);
-            return TradeResult.fail("LIMIT_REACHED", null, "Sell limit reached");
+            return TradeResult.fail("LIMIT_REACHED", null, failReason(player, "shop.fail.sell-limit"));
         }
 
         long quoteEpoch = market.priceEpoch();
         TradeQuote quote = quoteServerProduct(prod, TradeSide.SELL, channel, pid, quantity, false);
         if (quote == null || (quote.netMinor() <= 0L && quote.overflowMinor() <= 0L)) {
-            return TradeResult.fail("UNSELLABLE", null, "Item cannot be sold");
+            return TradeResult.fail("UNSELLABLE", null, failReason(player, "shop.fail.unsellable"));
         }
         if (Bukkit.getServer() != null) {
             PreShopTradeEvent pre = new PreShopTradeEvent(player, quote);
@@ -406,7 +406,7 @@ public final class TransactionPipeline implements AutoCloseable {
         }
 
         if ("emc".equals(prod.shopId()) && quoteEpoch != market.priceEpoch()) {
-            return TradeResult.fail("BUSY", quote, "Market changed while quoting");
+            return TradeResult.fail("BUSY", quote, failReason(player, "shop.fail.market-changed"));
         }
 
         // Phase 1: Take items atomically BEFORE paying funds!
@@ -414,14 +414,14 @@ public final class TransactionPipeline implements AutoCloseable {
         if (!take.success()) {
             runPlan(player, prod.failActions().getOrDefault("INSUFFICIENT_ITEMS", ReactionPlan.EMPTY),
                     prod, prog, nowMs, TradeSide.SELL, channel, quantity, quote, 0);
-            return TradeResult.fail("INSUFFICIENT_ITEMS", quote, "Not enough items in inventory");
+            return TradeResult.fail("INSUFFICIENT_ITEMS", quote, failReason(player, "shop.fail.insufficient-items"));
         }
 
         // Phase 2: Route income (main currency + optional overflow bound secondary currency; never double-pay!)
         if (!quote.currencyLegs().isEmpty()) {
             if (!settleComposite(ledger, quote, pid)) {
                 take.rollback(player.getInventory());
-                return TradeResult.fail("PAYOUT_FAILED", quote, "Could not credit mixed currency payouts");
+                return TradeResult.fail("PAYOUT_FAILED", quote, failReason(player, "shop.fail.mixed-currency-credit"));
             }
         } else {
             if (quote.netMinor() > 0L) {
@@ -432,7 +432,7 @@ public final class TransactionPipeline implements AutoCloseable {
                 ));
                 if (!res.success()) {
                     take.rollback(player.getInventory());
-                    return TradeResult.fail("PAYOUT_FAILED", quote, "Could not credit payout");
+                    return TradeResult.fail("PAYOUT_FAILED", quote, failReason(player, "shop.fail.payout-failed"));
                 }
             }
             if (quote.overflowCurrency() != null && quote.overflowMinor() > 0L) {
@@ -794,9 +794,15 @@ public final class TransactionPipeline implements AutoCloseable {
 
         EvalContext base = EvalContext.of(plugin, player, vars);
         if (messages == null) return base;
-        Locale loc = player != null ? player.locale() : Locale.SIMPLIFIED_CHINESE;
+        Locale loc = messages.resolveLocale(player);
         return EvalContext.withLangResolver(base, (key, res) ->
-                messages.raw(key, "").isBlank() ? null : messages.render(key, loc, res));
+                messages.raw(loc, key, "").isBlank() ? null : messages.render(key, loc, res));
+    }
+
+    private String failReason(@Nullable Player player, String key) {
+        if (messages == null) return key;
+        String text = messages.raw(player, key);
+        return (text != null && !text.isBlank()) ? text : key;
     }
 
     private void runPlan(

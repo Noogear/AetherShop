@@ -1,0 +1,22 @@
+title: '<lang:ui-dialogs.create-buy-order.title>'
+type: confirmation
+options:
+  after-action: close
+body:
+  item: {type: item, item-ref: '{item}'}
+  escrow: '<lang:ui-dialogs.create-buy-order.escrow>'
+inputs:
+  price:
+    type: number-field
+    format: money
+    scale: '{currency_scale}'
+    max: '{price_limit}'
+    label: '<lang:ui-dialogs.create-buy-order.price>'
+    initial: '100'
+  qty: {type: number-field, format: integer, min: 1, max: 100000, initial: '64', label: '<lang:ui-dialogs.create-buy-order.qty>'}
+  hours: {type: number-field, format: integer, min: 1, max: 336, initial: '{hours}', label: '<lang:ui-dialogs.create-buy-order.hours>'}
+"yes":
+  label: '<lang:ui-dialogs.create-buy-order.confirm>'
+  actions: ['call: shop:submit']
+"no":
+  label: '<lang:ui-dialogs.common.cancel>'

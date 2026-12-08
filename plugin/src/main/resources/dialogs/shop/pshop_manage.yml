@@ -1,0 +1,18 @@
+title: '<lang:ui-dialogs.pshop-manage.title>'
+options: {columns: 3, after-action: close}
+body:
+  item: {type: item, item-ref: '{item}'}
+inputs:
+  price: {type: number-field, format: money, scale: '{scale}', initial: '{price}', max-length: 32, label: '<lang:ui-dialogs.pshop-manage.price>'}
+buttons:
+  toggle:
+    label: '<lang:ui-dialogs.pshop-manage.toggle-sell>'
+    validate: false
+    variants:
+      - condition: '{selling} == true'
+        label: '<lang:ui-dialogs.pshop-manage.toggle-buy>'
+    actions: ['call: shop:submit toggle']
+  trust: {label: '<lang:ui-dialogs.pshop-manage.trust>', validate: false, actions: ['call: shop:submit trust']}
+  delete: {label: '<lang:ui-dialogs.pshop-manage.delete>', validate: false, actions: ['call: shop:submit delete']}
+  submit: {label: '<lang:ui-dialogs.pshop-manage.submit>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.close>'}

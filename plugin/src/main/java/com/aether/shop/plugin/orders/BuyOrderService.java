@@ -11,7 +11,6 @@ import com.aether.economy.ledger.MultiLegTransfer;
 import com.aether.economy.ledger.TxChannel;
 import com.aether.gui.reactive.QueryFilterState;
 import com.aether.item.ItemSignature;
-import com.aether.loop.TickWheel;
 import com.aether.runtime.tx.TransactionGate;
 import com.aether.shop.plugin.config.ShopPluginConfig;
 import com.aether.shop.plugin.storage.BuyOrderRowTable;
@@ -121,8 +120,7 @@ public final class BuyOrderService {
     private final ShopDatabase db;
     private final EscrowService escrow;
     private final TransactionGate gate;
-    private final TickWheel tickWheel;
-    private final Object wheelLock;
+    private final java.util.concurrent.ScheduledExecutorService expiryScheduler;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private volatile ShopPluginConfig config;
     private volatile @Nullable Runnable onBookChanged;
@@ -131,22 +129,20 @@ public final class BuyOrderService {
     private final ConcurrentHashMap<UUID, BuyOrder> active = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, NavigableSet<BuyOrder>> bookByItemKey = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Set<UUID>> byBuyer = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, TickWheel.TimerHandle> expiryHandles = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, java.util.concurrent.ScheduledFuture<?>> expiryHandles = new ConcurrentHashMap<>();
 
     public BuyOrderService(
             ShopDatabase db,
             EscrowService escrow,
             TransactionGate gate,
-            TickWheel tickWheel,
-            Object wheelLock,
+            java.util.concurrent.ScheduledExecutorService expiryScheduler,
             ShopPluginConfig config,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) throws SQLException {
         this.db = Objects.requireNonNull(db, "db");
         this.escrow = Objects.requireNonNull(escrow, "escrow");
         this.gate = Objects.requireNonNull(gate, "gate");
-        this.tickWheel = Objects.requireNonNull(tickWheel, "tickWheel");
-        this.wheelLock = Objects.requireNonNull(wheelLock, "wheelLock");
+        this.expiryScheduler = Objects.requireNonNull(expiryScheduler, "expiryScheduler");
         this.config = Objects.requireNonNull(config, "config");
         this.ledgerSupplier = Objects.requireNonNull(ledgerSupplier, "ledgerSupplier");
         hydrateActive();
@@ -529,18 +525,17 @@ public final class BuyOrderService {
         }
         Set<UUID> buyerSet = byBuyer.get(order.buyerUuid());
         if (buyerSet != null) buyerSet.remove(order.orderId());
-        TickWheel.TimerHandle handle = expiryHandles.remove(order.orderId());
-        if (handle != null) handle.cancel();
+        java.util.concurrent.ScheduledFuture<?> handle = expiryHandles.remove(order.orderId());
+        if (handle != null) handle.cancel(false);
     }
 
     private void scheduleExpiry(UUID orderId, long delayMs) {
-        long ticks = Math.max(1L, (delayMs + 49L) / 50L);
-        synchronized (wheelLock) {
-            TickWheel.TimerHandle old = expiryHandles.remove(orderId);
-            if (old != null) old.cancel();
-            TickWheel.TimerHandle next = tickWheel.schedule(() -> expireOrder(orderId), ticks);
-            expiryHandles.put(orderId, next);
-        }
+        long clampedMs = Math.max(1L, delayMs);
+        expiryHandles.compute(orderId, (_, old) -> {
+            if (old != null) old.cancel(false);
+            if (expiryScheduler.isShutdown()) return null;
+            return expiryScheduler.schedule(() -> expireOrder(orderId), clampedMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        });
     }
 
     private void notifyBookChanged() {

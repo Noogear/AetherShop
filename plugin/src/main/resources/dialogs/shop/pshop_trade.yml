@@ -1,0 +1,17 @@
+title: '{heading}'
+options: {columns: 4, after-action: close}
+body:
+  item:
+    type: item
+    item-ref: '{item}'
+    description: '<lang:ui-dialogs.pshop-trade.item-desc>'
+  description: '<lang:ui-dialogs.pshop-trade.desc>'
+inputs:
+  qty: {type: number-range, min: 1, max: '{maximum}', initial: 1, step: 1, label: '<lang:ui-dialogs.pshop-trade.qty>'}
+buttons:
+  one: {label: '<lang:ui-dialogs.common.qty-1>', actions: ['call: shop:submit q1']}
+  sixteen: {label: '<lang:ui-dialogs.common.qty-16>', actions: ['call: shop:submit q16']}
+  sixty-four: {label: '<lang:ui-dialogs.common.qty-64>', actions: ['call: shop:submit q64']}
+  all: {label: '<lang:ui-dialogs.common.qty-all>', actions: ['call: shop:submit qall']}
+  submit: {label: '<lang:ui-dialogs.common.confirm-trade>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.close>'}

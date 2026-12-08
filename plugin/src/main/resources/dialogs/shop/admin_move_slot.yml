@@ -1,0 +1,9 @@
+title: '<lang:ui-dialogs.admin-move-slot.title>'
+permission: aethershop.admin
+options: {after-action: close}
+body:
+  item: {type: item, item-ref: '{item}'}
+inputs:
+  slot: {type: number-field, format: integer, label: '<lang:ui-dialogs.admin-move-slot.slot>', initial: '{slot}', min: 0, max: 44}
+"yes": {label: '<lang:ui-dialogs.admin-move-slot.confirm>', actions: ['call: shop:submit']}
+"no": {label: '<lang:ui-dialogs.common.cancel>'}

@@ -18,14 +18,6 @@ import com.aether.gui.reactive.QueryFilterState;
 import com.aether.gui.reactive.SlotSubscriptionBus;
 import com.aether.item.InventoryOps;
 import com.aether.item.ItemSignature;
-import com.aether.prompt.AetherDialogs;
-import com.aether.prompt.DialogAdapter.DialogOptions;
-import com.aether.prompt.DialogAdapter.FormField;
-import com.aether.prompt.DialogAdapter.NumberRangeField;
-import com.aether.prompt.DialogAdapter.QuickAction;
-import com.aether.prompt.DialogAdapter.SelectField;
-import com.aether.prompt.DialogAdapter.SelectOption;
-import com.aether.prompt.DialogAdapter.TextField;
 import com.aether.shop.api.model.TradeQuote;
 import com.aether.shop.api.model.TradeResult;
 import com.aether.shop.engine.pricing.LiquidityPool;
@@ -41,6 +33,7 @@ import com.aether.shop.plugin.storage.ShopTables;
 import com.aether.shop.plugin.tx.TransactionPipeline;
 import com.aether.shop.plugin.util.ShopMath;
 import com.aether.text.AetherText;
+import com.aether.text.TagArgs;
 import net.momirealms.sparrow.ui.state.MutableSignal;
 import net.momirealms.sparrow.ui.state.Signal;
 import org.bukkit.Bukkit;
@@ -69,6 +62,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -142,7 +136,23 @@ public final class ShopMenus implements Listener {
     private static final ContextKey<String> KEY_POOL_ID = ContextKey.of("shop:pool_id", String.class);
     private static final ContextKey<ModEntry> KEY_MOD_ENTRY = ContextKey.of("shop:mod_entry", ModEntry.class);
 
-    private record ModEntry(String kind, UUID id, UUID ownerUuid, String priceStr, String detail, ItemStack icon) {}
+    private enum ModKind {
+        PSHOP("ui-menus.admin.mod-kind.pshop"),
+        AUCTION("ui-menus.admin.mod-kind.auction"),
+        BUYORDER("ui-menus.admin.mod-kind.buyorder");
+
+        private final String langKey;
+
+        ModKind(String langKey) {
+            this.langKey = langKey;
+        }
+
+        String langKey() {
+            return langKey;
+        }
+    }
+
+    private record ModEntry(ModKind kind, UUID id, UUID ownerUuid, String priceStr, String detail, ItemStack icon) {}
 
     private enum BottomMode { CLICK_TO_SEARCH, ADMIN_PICK_PRODUCT }
     private record ActiveBottomContext(BottomMode mode, @Nullable String targetShopId, @Nullable MutableSignal<Integer> refreshSignal) {}
@@ -170,6 +180,7 @@ public final class ShopMenus implements Listener {
     private final AdminShopEditor adminEditor;
     private final SlotSubscriptionBus subscriptionBus;
     private final ShopMessages messages;
+    private final ShopDialogHost dialogs;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private final Supplier<EconomyReports> reportsSupplier;
     private final Runnable reloadPluginCallback;
@@ -191,6 +202,7 @@ public final class ShopMenus implements Listener {
             AdminShopEditor adminEditor,
             SlotSubscriptionBus subscriptionBus,
             ShopMessages messages,
+            ShopDialogHost dialogs,
             Supplier<EconomyLedgerService> ledgerSupplier,
             Supplier<EconomyReports> reportsSupplier,
             Runnable reloadPluginCallback
@@ -205,6 +217,7 @@ public final class ShopMenus implements Listener {
         this.sellBasket = Objects.requireNonNull(sellBasket, "sellBasket");
         this.adminEditor = Objects.requireNonNull(adminEditor, "adminEditor");
         this.subscriptionBus = Objects.requireNonNull(subscriptionBus, "subscriptionBus");
+        this.dialogs = dialogs;
         this.messages = Objects.requireNonNull(messages, "messages");
         this.ledgerSupplier = Objects.requireNonNull(ledgerSupplier, "ledgerSupplier");
         this.reportsSupplier = Objects.requireNonNull(reportsSupplier, "reportsSupplier");
@@ -212,7 +225,7 @@ public final class ShopMenus implements Listener {
 
         this.menuHost = DeclarativeMenuHost.builder(plugin)
                 .setupSparrowUi()
-                .messages(messages.bundle(), Player::locale)
+                .messages(messages.bundle(), messages.bundle()::resolveLocale)
                 .menusDirectory(
                         plugin.getDataFolder().toPath().resolve("menus"),
                         messages.configManager(),
@@ -296,7 +309,7 @@ public final class ShopMenus implements Listener {
                 .initialTab(tab)
                 .attr(KEY_REFRESH, refresh)
                 .signal(refresh)
-                .parsedVar("shop_title", shop.titleMiniMessage())
+                .parsedVar("shop_title", resolveShopTitle(player, shop))
                 .var("is_admin", player.hasPermission("aethershop.admin"))
                 .sessionEndHandler(_ -> clearViewerSession(player.getUniqueId()))
                 .build();
@@ -327,9 +340,9 @@ public final class ShopMenus implements Listener {
                 .signal(refresh)
                 .liveVars((p, sink) -> {
                     QueryFilterState f = stateOf(p).pshopFilter;
-                    sink.var("search_label", f.searchQuery() != null ? f.searchQuery() : "无");
-                    sink.var("filter_label", f.category() != null ? f.category() : "全部");
-                    sink.var("sort_label", f.sortMode());
+                    sink.var("search_label", f.searchQuery() != null ? f.searchQuery() : messages.raw(p, "common.none"));
+                    sink.var("filter_label", f.category() != null ? localizeFilter(p, f.category()) : messages.raw(p, "common.all"));
+                    sink.var("sort_label", localizeSort(p, f.sortMode()));
                 })
                 .sessionEndHandler(_ -> clearViewerSession(player.getUniqueId()))
                 .build();
@@ -347,10 +360,10 @@ public final class ShopMenus implements Listener {
                 .signal(refresh)
                 .liveVars((p, sink) -> {
                     ViewerState vs = stateOf(p);
-                    sink.var("search_label", vs.auctionFilter.searchQuery() != null ? vs.auctionFilter.searchQuery() : "无");
-                    sink.var("filter_label", vs.auctionFilter.category() != null ? vs.auctionFilter.category() : "全部");
-                    sink.var("sort_label", vs.auctionFilter.sortMode());
-                    sink.var("view_label", vs.auctionMine ? "我的拍品" : "全服拍品");
+                    sink.var("search_label", vs.auctionFilter.searchQuery() != null ? vs.auctionFilter.searchQuery() : messages.raw(p, "common.none"));
+                    sink.var("filter_label", vs.auctionFilter.category() != null ? localizeFilter(p, vs.auctionFilter.category()) : messages.raw(p, "common.all"));
+                    sink.var("sort_label", localizeSort(p, vs.auctionFilter.sortMode()));
+                    sink.var("view_label", messages.raw(p, vs.auctionMine ? "ui-menus.auction.view-mine" : "ui-menus.auction.view-all"));
                 })
                 .sessionEndHandler(_ -> clearViewerSession(player.getUniqueId()))
                 .build();
@@ -368,9 +381,9 @@ public final class ShopMenus implements Listener {
                 .signal(refresh)
                 .liveVars((p, sink) -> {
                     ViewerState vs = stateOf(p);
-                    sink.var("search_label", vs.orderFilter.searchQuery() != null ? vs.orderFilter.searchQuery() : "无");
-                    sink.var("sort_label", vs.orderFilter.sortMode());
-                    sink.var("view_label", vs.orderMine ? "我的求购单" : "全服求购单");
+                    sink.var("search_label", vs.orderFilter.searchQuery() != null ? vs.orderFilter.searchQuery() : messages.raw(p, "common.none"));
+                    sink.var("sort_label", localizeSort(p, vs.orderFilter.sortMode()));
+                    sink.var("view_label", messages.raw(p, vs.orderMine ? "ui-menus.buyorder.view-mine" : "ui-menus.buyorder.view-all"));
                 })
                 .sessionEndHandler(_ -> clearViewerSession(player.getUniqueId()))
                 .build();
@@ -454,13 +467,13 @@ public final class ShopMenus implements Listener {
                 .initialTab(tab)
                 .liveVars((p, sink) -> {
                     ViewerState vs = stateOf(p);
-                    sink.var("admin_shop", vs.adminSelectedShop.isBlank() ? "未选择" : vs.adminSelectedShop);
-                    sink.var("filter_label", vs.adminModFilter);
-                    sink.var("emc_view_label", switch (vs.adminEmcView) {
-                        case "DERIVED" -> "已推导衍生品总览";
-                        case "CUTS" -> "熔炼切边与黑名单";
-                        default -> "缺失原子高杠杆榜";
-                    });
+                    sink.var("admin_shop", vs.adminSelectedShop.isBlank() ? messages.raw(p, "ui-menus.admin.shop-unselected") : vs.adminSelectedShop);
+                    sink.var("filter_label", localizeModFilter(p, vs.adminModFilter));
+                    sink.var("emc_view_label", messages.raw(p, switch (vs.adminEmcView) {
+                        case "DERIVED" -> "ui-menus.admin.emc-view-derived";
+                        case "CUTS" -> "ui-menus.admin.emc-view-cuts";
+                        default -> "ui-menus.admin.emc-view-missing";
+                    }));
                 })
                 .sessionEndHandler(_ -> clearViewerSession(admin.getUniqueId()))
                 .build();
@@ -492,10 +505,10 @@ public final class ShopMenus implements Listener {
                 (viewer, session, shop) -> EntryData.builder(session)
                         .prototype(new ItemStack(shop.iconMaterial()))
                         .attr(KEY_SHOP_ID, shop.shopId())
-                        .parsedVar("shop_title", shop.titleMiniMessage())
-                        .parsedVar("shop_desc", shop.description().isEmpty() ? "<gray>动态供需与自由配置市场" : String.join("\n", shop.description()))
+                        .parsedVar("shop_title", resolveShopTitle(viewer, shop))
+                        .parsedVar("shop_desc", resolveShopDesc(viewer, shop))
                         .var("product_count", shop.products().size())
-                        .parsedVar("shop_type", shop.rotations().isEmpty() ? "<aqua>动态官服市场" : "<light_purple>定时轮换黑市")
+                        .parsedVar("shop_type", messages.raw(viewer, shop.rotations().isEmpty() ? "ui-menus.hub.type-dynamic" : "ui-menus.hub.type-black-market"))
                         .build()
         ));
 
@@ -525,7 +538,7 @@ public final class ShopMenus implements Listener {
                             .build()));
         }
         reg.registerDataSource("admin:emc", MenuDataSource.<AdminEmcCard>ofSignal(
-                (viewer, session) -> refreshSignal(session).map(_ -> buildAdminEmcCards(stateOf(viewer).adminEmcView)),
+                (viewer, session) -> refreshSignal(session).map(_ -> buildAdminEmcCards(viewer, stateOf(viewer).adminEmcView)),
                 (viewer, session, card) -> EntryData.builder(session)
                         .prototype(card.icon())
                         .attr(KEY_EMC_ADVICE, card.key())
@@ -545,7 +558,9 @@ public final class ShopMenus implements Listener {
                     long remM = Math.max(0L, ((c.expiresAtMs() - now) % 3_600_000L) / 60_000L);
                     Material mat = resolveMaterialFromItemKey(c.itemKey());
                     String extra = (c.extraCurrency() != null && c.extraPerUnit() > 0.0)
-                            ? "<light_purple>额外奖励: <white>+" + c.extraPerUnit() + " " + c.extraCurrency() + " / 个\n" : "";
+                            ? rawFmt(viewer, "ui-menus.contracts.extra-line",
+                                    "amount", c.extraPerUnit(), "currency", mmEscape(c.extraCurrency()))
+                            : "";
                     return EntryData.builder(session)
                             .prototype(new ItemStack(mat))
                             .var("item_name", mat.name())
@@ -555,7 +570,7 @@ public final class ShopMenus implements Listener {
                             .var("total", c.quotaTotal())
                             .var("player_quota", c.playerQuota())
                             .parsedVar("extra_line", extra)
-                            .var("remaining", remH + "小时 " + remM + "分")
+                            .var("remaining", rawFmt(viewer, "common.time-hm", "hours", remH, "minutes", remM))
                             .build();
                 }
         ));
@@ -576,13 +591,13 @@ public final class ShopMenus implements Listener {
                         long serverBuy = estimateServerBuyMinor(shop.prototype());
                         if (serverBuy > shop.unitPriceMinor() && serverBuy > 0L) {
                             int pct = (int) Math.round(((double) (serverBuy - shop.unitPriceMinor()) / serverBuy) * 100.0);
-                            if (pct >= 1) compareLine = "<green>✦ 比官服低 " + pct + "%\n";
+                            if (pct >= 1) compareLine = rawFmt(viewer, "ui-menus.pshop.compare-cheaper", "pct", pct);
                         }
                     }
                     return EntryData.builder(session)
                             .prototype(shop.prototype())
                             .attr(KEY_PSHOP, shop)
-                            .parsedVar("mode_badge", selling ? "<green><bold>[出售]</bold>" : "<yellow><bold>[收购]</bold>")
+                            .parsedVar("mode_badge", messages.raw(viewer, selling ? "ui-menus.pshop.badge-sell" : "ui-menus.pshop.badge-buy"))
                             .var("price", fmtCurrency(ledger, shop.currencyKey(), shop.unitPriceMinor()))
                             .parsedVar("compare_line", compareLine)
                             .var("stock", shop.cachedStock())
@@ -612,21 +627,26 @@ public final class ShopMenus implements Listener {
                     boolean previewable = isPreviewableContainer(proto);
                     StringBuilder pb = new StringBuilder();
                     if (a.mode() == AuctionHouseService.MODE_BIN) {
-                        pb.append("<green><bold>[一口价 BIN]</bold> <gold>").append(fmtCurrency(ledger, a.currencyKey(), a.startPrice()));
+                        pb.append(rawFmt(viewer, "ui-menus.auction.price-bin",
+                                "price", fmtCurrency(ledger, a.currencyKey(), a.startPrice())));
                     } else {
-                        pb.append("<yellow><bold>[竞拍 BID]</bold> <gray>当前价: <gold>").append(fmtCurrency(ledger, a.currencyKey(), a.currentPrice()))
-                          .append("\n<gray>最低加价至: <yellow>").append(fmtCurrency(ledger, a.currencyKey(), auctions.minimumNextBid(a)));
+                        pb.append(rawFmt(viewer, "ui-menus.auction.price-bid",
+                                "price", fmtCurrency(ledger, a.currencyKey(), a.currentPrice()),
+                                "min_bid", fmtCurrency(ledger, a.currencyKey(), auctions.minimumNextBid(a))));
                         if (a.buyoutPrice() > 0L) {
-                            pb.append("\n<green>秒杀价: <gold>").append(fmtCurrency(ledger, a.currencyKey(), a.buyoutPrice()));
+                            pb.append(rawFmt(viewer, "ui-menus.auction.price-buyout",
+                                    "price", fmtCurrency(ledger, a.currencyKey(), a.buyoutPrice())));
                         }
                     }
-                    String premiumLine = formatAuctionPremiumLine(a, proto);
+                    String premiumLine = formatAuctionPremiumLine(viewer, a, proto);
                     long remMin = Math.max(1L, a.remainingMs(System.currentTimeMillis()) / 60_000L);
-                    String remStr = remMin >= 60 ? (remMin / 60) + "小时 " + (remMin % 60) + "分" : remMin + "分钟";
-                    String actionHint = mine
-                            ? "<red>▶ 左键下架 (无出价时退回 /escrow)"
-                            : (a.mode() == AuctionHouseService.MODE_BIN ? "<green>▶ 左键一口价购买" : "<yellow>▶ 左键出价/秒杀");
-                    String previewHint = previewable ? "\n<light_purple>✦ 右键预览内部物品 (潜影盒/收纳袋只读)" : "";
+                    String remStr = remMin >= 60
+                            ? rawFmt(viewer, "common.time-hm", "hours", remMin / 60, "minutes", remMin % 60)
+                            : rawFmt(viewer, "common.time-m", "minutes", remMin);
+                    String actionHint = messages.raw(viewer, mine
+                            ? "ui-menus.auction.hint-cancel"
+                            : (a.mode() == AuctionHouseService.MODE_BIN ? "ui-menus.auction.hint-buy" : "ui-menus.auction.hint-bid"));
+                    String previewHint = previewable ? messages.raw(viewer, "ui-menus.auction.hint-preview") : "";
                     return EntryData.builder(session)
                             .prototype(proto)
                             .attr(KEY_AUCTION, a)
@@ -655,9 +675,9 @@ public final class ShopMenus implements Listener {
                             .var("remaining", o.qtyRemaining())
                             .var("total", o.qtyTotal())
                             .var("escrow", fmtCurrency(ledger, o.currencyKey(), o.escrowRemaining()))
-                            .parsedVar("action_hint", mine
-                                    ? "<red>▶ 点击撤销订单并全额退还担保资金"
-                                    : "<green>▶ 点击用背包内匹配物品立即供货成交")
+                            .parsedVar("action_hint", messages.raw(viewer, mine
+                                    ? "ui-menus.buyorder.hint-cancel"
+                                    : "ui-menus.buyorder.hint-fill"))
                             .build();
                 }
         ));
@@ -702,7 +722,10 @@ public final class ShopMenus implements Listener {
                             : (pct < -0.1 ? String.format(Locale.ROOT, "<green>▼ %.1f%%", pct) : "<gray>● 0.0%");
                     var promo = market.activePromotions().get(pool.id());
                     String promoLine = (promo != null && promo.isActive(now))
-                            ? "<light_purple>✦ 限时促销: -" + (int) Math.round(promo.buyDiscountRate() * 100.0) + "% (" + promo.label() + ")" : "";
+                            ? rawFmt(viewer, "ui-menus.history.promo-line",
+                                    "pct", (int) Math.round(promo.buyDiscountRate() * 100.0),
+                                    "label", mmEscape(resolvePromoLabel(viewer, promo)))
+                            : "";
                     return EntryData.builder(session)
                             .var("pool_id", pool.id())
                             .parsedVar("change_badge", badge)
@@ -754,7 +777,7 @@ public final class ShopMenus implements Listener {
                 (viewer, session, shop) -> EntryData.builder(session)
                         .prototype(new ItemStack(shop.iconMaterial()))
                         .attr(KEY_SHOP_ID, shop.shopId())
-                        .parsedVar("shop_title", shop.titleMiniMessage())
+                        .parsedVar("shop_title", resolveShopTitle(viewer, shop))
                         .var("shop_id", shop.shopId())
                         .var("product_count", shop.products().size())
                         .var("rows", shop.rows())
@@ -771,8 +794,11 @@ public final class ShopMenus implements Listener {
                             .toList();
                 }),
                 (viewer, session, prod) -> {
-                    String src = prod.liquidityPoolId() == null ? "静态/公式"
-                            : (prod.liquidityPoolId().startsWith("inline:") ? "单品独立曲线" : "共享池: " + prod.liquidityPoolId());
+                    String src = prod.liquidityPoolId() == null
+                            ? messages.raw(viewer, "ui-menus.admin.pricing-static")
+                            : (prod.liquidityPoolId().startsWith("inline:")
+                                    ? messages.raw(viewer, "ui-menus.admin.pricing-inline")
+                                    : rawFmt(viewer, "ui-menus.admin.pricing-pool", "pool", prod.liquidityPoolId()));
                     return EntryData.builder(session)
                             .prototype(prod.displayItem().createStack())
                             .attr(KEY_PRODUCT, prod)
@@ -792,7 +818,10 @@ public final class ShopMenus implements Listener {
                     int scale = currencyScale(ledger, currKey);
                     var promo = market.activePromotions().get(pool.id());
                     String promoLine = (promo != null && promo.isActive(now))
-                            ? "<light_purple>✦ 促销中: -" + (int) Math.round(promo.buyDiscountRate() * 100.0) + "% (" + promo.label() + ")\n" : "";
+                            ? rawFmt(viewer, "ui-menus.admin.pool-promo-line",
+                                    "pct", (int) Math.round(promo.buyDiscountRate() * 100.0),
+                                    "label", mmEscape(resolvePromoLabel(viewer, promo)))
+                            : "";
                     return EntryData.builder(session)
                             .attr(KEY_POOL_ID, pool.id())
                             .var("pool_id", pool.id())
@@ -808,11 +837,11 @@ public final class ShopMenus implements Listener {
         ));
 
         reg.registerDataSource("admin:moderation", MenuDataSource.<ModEntry>ofSignal(
-                (viewer, session) -> refreshSignal(session).map(_ -> buildModerationList(stateOf(viewer).adminModFilter)),
+                (viewer, session) -> refreshSignal(session).map(_ -> buildModerationList(viewer, stateOf(viewer).adminModFilter)),
                 (viewer, session, entry) -> EntryData.builder(session)
                         .prototype(entry.icon())
                         .attr(KEY_MOD_ENTRY, entry)
-                        .parsedVar("mod_type", entry.kind())
+                        .parsedVar("mod_type", messages.raw(viewer, entry.kind().langKey()))
                         .var("owner", resolvePlayerName(entry.ownerUuid()))
                         .var("price", entry.priceStr())
                         .var("detail", entry.detail())
@@ -902,17 +931,15 @@ public final class ShopMenus implements Listener {
             }
             if (stateOf(p).auctionMine) {
                 var res = auctions.cancelListing(p.getUniqueId(), a.auctionId(), p.hasPermission("aethershop.admin"));
-                p.sendMessage(AetherText.render(res.success()
-                        ? "<yellow>✔ 已下架拍品，物品已退回至 /escrow。"
-                        : "<red>✖ 下架失败: <gray>" + res.code()));
+                if (res.success()) messages.send(p, "auction.cancelled");
+                else messages.sendArgs(p, "auction.cancel-failed", "code", res.code());
                 bumpSession(ctx);
                 return;
             }
             if (a.mode() == AuctionHouseService.MODE_BIN) {
                 var res = auctions.buyNow(p.getUniqueId(), a.auctionId());
-                p.sendMessage(AetherText.render(res.success()
-                        ? "<green>✔ 购买成功！请通过 <white>/escrow <green>领取拍品。"
-                        : "<red>✖ 购买失败: <gray>" + res.code()));
+                if (res.success()) messages.send(p, "auction.bought");
+                else messages.sendArgs(p, "auction.buy-failed", "code", res.code());
                 bumpSession(ctx);
             } else {
                 openBidDialog(p, a);
@@ -928,9 +955,8 @@ public final class ShopMenus implements Listener {
             Player p = ctx.player();
             if (stateOf(p).orderMine) {
                 var res = buyOrders.cancelOrder(p.getUniqueId(), o.orderId(), p.hasPermission("aethershop.admin"));
-                p.sendMessage(AetherText.render(res.success()
-                        ? "<yellow>✔ 已撤销求购单，剩余担保资金已即时退还！"
-                        : "<red>✖ 撤销失败: " + res.code()));
+                if (res.success()) messages.send(p, "buyorder.cancelled");
+                else messages.sendArgs(p, "buyorder.cancel-failed", "code", res.code());
                 bumpSession(ctx);
             } else {
                 fillOrderFromInventory(p, o);
@@ -945,16 +971,16 @@ public final class ShopMenus implements Listener {
             ShopTables.EscrowRow r = ctx.get(KEY_ESCROW);
             if (r == null) return;
             boolean ok = escrow.claimOne(ctx.player(), r.escrowId(), ledgerSupplier.get());
-            ctx.player().sendMessage(AetherText.render(ok ? "<green>✔ 领取成功！" : "<yellow>背包空间不足，请清理后再试。"));
+            messages.send(ctx.player(), ok ? "escrow.claimed-one" : "escrow.inventory-full");
             bumpSession(ctx);
         });
 
         reg.registerAction("escrow-claim-all", ctx -> {
             var out = escrow.claimAll(ctx.player(), ledgerSupplier.get());
-            ctx.player().sendMessage(AetherText.render(
-                    "<green>✔ 已领取 <white>" + out.claimedItems() + " <green>件物品与 <white>"
-                    + out.claimedCurrenciesCount() + " <green>笔资金（剩余待领: " + out.remainingEntries() + "）"
-            ));
+            messages.sendArgs(ctx.player(), "escrow.claimed-all",
+                    "items", out.claimedItems(),
+                    "currencies", out.claimedCurrenciesCount(),
+                    "remaining", out.remainingEntries());
             bumpSession(ctx);
         });
 
@@ -968,15 +994,9 @@ public final class ShopMenus implements Listener {
                 case "buyorder" -> st.orderFilter.searchQuery();
                 default -> st.pshopFilter.searchQuery();
             };
-            AetherDialogs.nativeDialogs().showTextInput(
-                    plugin, p,
-                    AetherText.render("<aqua><bold>关键词搜索</bold>"),
-                    AetherText.render("<gray>输入物品英文名/ID关键词（留空清除筛选）"),
-                    cur != null ? cur : "",
-                    AetherText.render("<green>搜索"),
-                    AetherText.render("<gray>取消"),
-                    DialogOptions.DEFAULT,
-                    q -> {
+            dialogs.open(p, "filter_search", Map.of("initial", cur == null ? "" : cur), null,
+                    form -> {
+                        String q = form.submission().require("query", String.class);
                         switch (target) {
                             case "auction" -> openAuctionBrowser(p, st.auctionFilter.withSearch(q), st.auctionMine);
                             case "buyorder" -> openBuyOrderBrowser(p, st.orderFilter.withSearch(q), st.orderMine);
@@ -1094,19 +1114,17 @@ public final class ShopMenus implements Listener {
             if (me == null) return;
             Player p = ctx.player();
             switch (me.kind()) {
-                case "<green>箱子商店" -> playerShops.deleteShop(p, me.id(), true);
-                case "<gold>拍卖行" -> auctions.cancelListing(p.getUniqueId(), me.id(), true);
-                case "<aqua>求购单" -> buyOrders.cancelOrder(p.getUniqueId(), me.id(), true);
+                case PSHOP -> playerShops.deleteShop(p, me.id(), true);
+                case AUCTION -> auctions.cancelListing(p.getUniqueId(), me.id(), true);
+                case BUYORDER -> buyOrders.cancelOrder(p.getUniqueId(), me.id(), true);
             }
-            p.sendMessage(AetherText.render("<yellow>✔ 已强制下架目标条目并安全结算退回至托管邮箱。"));
+            messages.send(p, "admin.mod-removed");
             bumpSession(ctx);
         });
         reg.registerAction("emc-search", ctx -> {
             Player player = ctx.player();
-            AetherDialogs.nativeDialogs().showTextInput(plugin, player, AetherText.render("<aqua>查找合成商品"),
-                    AetherText.render("<gray>输入材质名、展示名称或物品 ID"), "",
-                    AetherText.render("<green>搜索"), AetherText.render("<gray>取消"), DialogOptions.DEFAULT,
-                    query -> openServerShop(player, "emc", query.strip().toLowerCase(Locale.ROOT)));
+            dialogs.open(player, "emc_search", Map.of(), null,
+                    form -> openServerShop(player, "emc", form.submission().require("query", String.class).strip().toLowerCase(Locale.ROOT)));
         });
         reg.registerAction("emc-advice", ctx -> {
             var emc = market.emc();
@@ -1118,7 +1136,7 @@ public final class ShopMenus implements Listener {
             } else if ("DERIVED".equals(view)) {
                 ctx.player().performCommand("ashop emc inspect " + key);
             } else {
-                ctx.player().sendMessage(AetherText.render("<gray>切边/黑名单条目: <white>" + key));
+                messages.sendArgs(ctx.player(), "emc.cut-or-blacklist-entry", "key", key);
             }
         });
         reg.registerAction("emc-detail", ctx -> {
@@ -1127,11 +1145,14 @@ public final class ShopMenus implements Listener {
             if (emc == null || key == null) return;
             String view = stateOf(ctx.player()).adminEmcView;
             if ("MISSING".equals(view)) {
+                Player player = ctx.player();
+                String sep = messages.raw(player, "common.list-separator");
                 emc.advice().stream().filter(advice -> advice.item().equals(key)).findFirst().ifPresent(advice ->
-                        ctx.player().sendMessage(AetherText.render("<aqua><bold>" + key + "</bold> <gray>上架后立即解锁 <green>"
-                                + advice.unlocks().size() + " <gray>件: <white>"
-                                + String.join("、", advice.unlocks().stream().limit(20).toList())
-                                + (advice.unlocks().size() > 20 ? " <dark_gray>..." : ""))));
+                        messages.sendArgs(player, "emc.advice-detail",
+                                "key", key,
+                                "count", advice.unlocks().size(),
+                                "items", String.join(sep, advice.unlocks().stream().limit(20).toList()),
+                                TagArgs.parsed("more", advice.unlocks().size() > 20 ? " <dark_gray>..." : "")));
             } else {
                 ctx.player().performCommand("ashop emc need " + key);
             }
@@ -1154,7 +1175,7 @@ public final class ShopMenus implements Listener {
         });
         reg.registerAction("emc-rescan", ctx -> {
             market.rescanRecipes();
-            ctx.player().sendMessage(AetherText.render("<aqua>✔ 已安排 EMC 全服合成表强制热重扫。"));
+            messages.send(ctx.player(), "emc.rescan-scheduled");
         });
         reg.registerAction("admin-reload", ctx -> {
             reloadPluginCallback.run();
@@ -1191,7 +1212,7 @@ public final class ShopMenus implements Listener {
             }
             String targetShop = stateOf(player).adminSelectedShop;
             if (targetShop == null || targetShop.isBlank() || "emc".equals(targetShop)) {
-                player.sendMessage(AetherText.render("<yellow>请先在【商店管理】标签页左键选择一个目标商店。"));
+                messages.send(player, "admin.select-shop-first");
                 return;
             }
             player.getScheduler().run(plugin, _ ->
@@ -1248,52 +1269,28 @@ public final class ShopMenus implements Listener {
     private void openCreateAuctionDialog(Player player) {
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand == null || hand.getType().isAir()) {
-            player.sendMessage(AetherText.render("<red>请先在主手持要上架拍卖的物品！"));
+            messages.send(player, "auction.hold-item");
             return;
         }
         EconomyLedgerService ledger = ledgerSupplier.get();
         if (ledger == null) return;
         CurrencySpec primary = ledger.currencies().find(market.activeCurrencyId()).orElse(ledger.currencies().primary());
 
-        List<FormField> fields = List.of(
-                new SelectField("mode", AetherText.render("<aqua>拍卖模式"), List.of(
-                        new SelectOption("BIN", AetherText.render("<green>一口价 (BIN)"), true),
-                        new SelectOption("BID", AetherText.render("<yellow>防狙击竞拍 (BID)"), false)
-                )),
-                new TextField("price", AetherText.render("<gold>一口价 / 起拍价 (支持 10k / 1万)"), "1000", 32),
-                new TextField("buyout", AetherText.render("<green>竞拍秒杀价 (仅竞拍有效，0=无秒杀)"), "0", 32),
-                new TextField("hours", AetherText.render("<aqua>上架时长 (小时, 1-168)"), String.valueOf(market.config().auctionDefaultDurationHours()), 8)
-        );
-        AetherDialogs.nativeDialogs().showForm(
-                plugin, player,
-                AetherText.render("<gold><bold>上架物品至全服拍卖行</bold>"),
-                AetherText.render("<gray>将上架主手当前持有的整组物品"),
-                fields,
-                AetherText.render("<green>确认上架"),
-                AetherText.render("<gray>取消"),
-                DialogOptions.DEFAULT.withItemPreview(hand.clone(), null),
-                values -> {
-                    int mode = "BID".equalsIgnoreCase(String.valueOf(values.get("mode")))
+        dialogs.open(player, "create_auction", Map.of("item", hand.clone(),
+                "hours", market.config().auctionDefaultDurationHours(), "scale", primary.scale(),
+                "cap", primary.maxBalanceMinor()), null, context -> {
+                    var values = context.submission();
+                    int mode = "BID".equals(values.get("mode", String.class))
                             ? AuctionHouseService.MODE_BID : AuctionHouseService.MODE_BIN;
-                    var pOpt = ShopMath.parsePriceMinor(String.valueOf(values.getOrDefault("price", "0")), primary.scale());
-                    if (pOpt.isEmpty()) {
-                        player.sendMessage(AetherText.render("<red>无效价格！"));
-                        return;
+                    long price = values.require("price", Long.class);
+                    Long buyout = values.get("buyout", Long.class);
+                    int hours = Math.toIntExact(values.require("hours", Long.class));
+                    var res = auctions.createFromMainHand(player, mode, primary.id().key(), price, buyout == null ? 0L : buyout, hours);
+                    if (res.success()) {
+                        messages.sendArgs(player, "auction.created-gui", "fee", fmtCurrency(ledger, primary.id().key(), res.taxMinor()));
+                    } else {
+                        messages.sendArgs(player, "auction.create-failed", "code", res.code());
                     }
-                    long buyout = 0L;
-                    String bRaw = String.valueOf(values.getOrDefault("buyout", "0")).trim();
-                    if (!bRaw.equals("0") && !bRaw.isEmpty()) {
-                        var bOpt = ShopMath.parsePriceMinor(bRaw, primary.scale());
-                        if (bOpt.isPresent()) buyout = bOpt.getAsLong();
-                    }
-                    int hours = market.config().auctionDefaultDurationHours();
-                    try { hours = Math.clamp(Integer.parseInt(String.valueOf(values.getOrDefault("hours", hours)).trim()), 1, 168); }
-                    catch (NumberFormatException ignored) {}
-
-                    var res = auctions.createFromMainHand(player, mode, primary.id().key(), pOpt.getAsLong(), buyout, hours);
-                    player.sendMessage(AetherText.render(res.success()
-                            ? "<green>✔ 上架拍卖成功！上架费: <gold>" + fmtCurrency(ledger, primary.id().key(), res.taxMinor())
-                            : "<red>✖ 上架失败: <gray>" + res.code()));
                     openAuctionBrowser(player, stateOf(player).auctionFilter, false);
                 }
         );
@@ -1302,44 +1299,27 @@ public final class ShopMenus implements Listener {
     private void openCreateBuyOrderDialog(Player player) {
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand == null || hand.getType().isAir()) {
-            player.sendMessage(AetherText.render("<red>请先在主手持目标样本物品（不会消耗该物品）！"));
+            messages.send(player, "buyorder.hold-item-gui");
             return;
         }
         EconomyLedgerService ledger = ledgerSupplier.get();
         if (ledger == null) return;
         CurrencySpec primary = ledger.currencies().find(market.activeCurrencyId()).orElse(ledger.currencies().primary());
 
-        List<FormField> fields = List.of(
-                new TextField("price", AetherText.render("<gold>收购单价 (支持 10k / 1万)"), "100", 32),
-                new TextField("qty", AetherText.render("<aqua>收购总数量 (1-100000)"), "64", 12),
-                new TextField("hours", AetherText.render("<gray>有效期 (小时, 1-336)"), String.valueOf(market.config().buyOrdersDefaultDurationHours()), 8)
-        );
-        AetherDialogs.nativeDialogs().showForm(
-                plugin, player,
-                AetherText.render("<aqua><bold>发布玩家求购订单</bold>"),
-                AetherText.render("<gray>总预算将由系统安全托管担保，撤单或过期全额原路退还"),
-                fields,
-                AetherText.render("<green>确认发布"),
-                AetherText.render("<gray>取消"),
-                DialogOptions.DEFAULT.withItemPreview(hand.asOne(), null),
-                values -> {
-                    var pOpt = ShopMath.parsePriceMinor(String.valueOf(values.getOrDefault("price", "0")), primary.scale());
-                    if (pOpt.isEmpty()) {
-                        player.sendMessage(AetherText.render("<red>无效单价！"));
-                        return;
-                    }
-                    int qty = 64;
-                    int hours = market.config().buyOrdersDefaultDurationHours();
-                    try { qty = Math.clamp(Integer.parseInt(String.valueOf(values.getOrDefault("qty", "64")).trim()), 1, 100_000); }
-                    catch (NumberFormatException ignored) {}
-                    try { hours = Math.clamp(Integer.parseInt(String.valueOf(values.getOrDefault("hours", hours)).trim()), 1, 336); }
-                    catch (NumberFormatException ignored) {}
-
+        dialogs.open(player, "create_buy_order", Map.of("item", hand.asOne(),
+                "hours", market.config().buyOrdersDefaultDurationHours(), "currency_scale", primary.scale(),
+                "price_limit", primary.maxBalanceMinor()), null, context -> {
+                    var values = context.submission();
+                    long price = values.require("price", Long.class);
+                    int qty = Math.toIntExact(values.require("qty", Long.class));
+                    int hours = Math.toIntExact(values.require("hours", Long.class));
                     var res = buyOrders.createOrder(player.getUniqueId(), hand.asOne(), primary.id().key(),
-                            pOpt.getAsLong(), qty, hours, player.hasPermission("aethershop.admin"));
-                    player.sendMessage(AetherText.render(res.success()
-                            ? "<green>✔ 求购单发布成功！已托管担保资金 <gold>" + fmtCurrency(ledger, primary.id().key(), res.escrowMinor())
-                            : "<red>✖ 发布失败: <gray>" + res.code()));
+                            price, qty, hours, player.hasPermission("aethershop.admin"));
+                    if (res.success()) {
+                        messages.sendArgs(player, "buyorder.created", "escrow", fmtCurrency(ledger, primary.id().key(), res.escrowMinor()));
+                    } else {
+                        messages.sendArgs(player, "buyorder.create-failed", "code", res.code());
+                    }
                     openBuyOrderBrowser(player, stateOf(player).orderFilter, false);
                 }
         );
@@ -1352,30 +1332,13 @@ public final class ShopMenus implements Listener {
             if ("emc".equals(retShop)) openServerShop(player, "emc", "", returnEmcTab != null ? returnEmcTab : "atoms");
             else openServerShop(player, retShop);
         };
-        List<FormField> fields = new ArrayList<>();
-        if (prod.canBuy() && prod.canSell()) {
-            fields.add(new SelectField("side", AetherText.render("<aqua>交易方向"), List.of(
-                    new SelectOption("BUY", AetherText.render("<green>购买 (从官服买入)"), defaultSide == TradeSide.BUY),
-                    new SelectOption("SELL", AetherText.render("<yellow>出售 (卖给官服回收)"), defaultSide == TradeSide.SELL)
-            )));
-        }
-        fields.add(new NumberRangeField("qty", AetherText.render("<aqua>选择数量"), 1f, 576f, 16f, 1f));
-        List<QuickAction> presets = List.of(
-                new QuickAction("q1", AetherText.render("<white>x1")),
-                new QuickAction("q16", AetherText.render("<white>x16")),
-                new QuickAction("q64", AetherText.render("<gold>x64")),
-                new QuickAction("q256", AetherText.render("<aqua>x256"))
-        );
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, player,
-                AetherText.render(defaultSide == TradeSide.BUY ? "<green><bold>自定义数量交易</bold>" : "<yellow><bold>自定义数量交易</bold>"),
-                AetherText.render("<gray>严格解析连续边际积分计价，零大单套利"),
-                fields, presets,
-                AetherText.render("<green>确认交易"),
-                AetherText.render("<gray>返回商店"),
-                DialogOptions.DEFAULT.withColumns(4).withItemPreview(prod.displayItem().createStack(), null)
-                        .withOnCancel(reopen),
-                (actionId, values) -> {
+        dialogs.open(player, "trade_quantity", Map.of("item", prod.displayItem().createStack(),
+                "two_sides", prod.canBuy() && prod.canSell(), "side", defaultSide.name(),
+                "heading", dialogs.render(player, defaultSide == TradeSide.BUY
+                        ? "ui-dialogs.trade-quantity.title-buy" : "ui-dialogs.trade-quantity.title-sell")),
+                reopen, context -> {
+                    var values = context.submission().values();
+                    String actionId = context.variable("row.argument");
                     TradeSide chosenSide = defaultSide;
                     if (prod.canBuy() && prod.canSell() && values.get("side") != null) {
                         chosenSide = "SELL".equals(String.valueOf(values.get("side"))) ? TradeSide.SELL : TradeSide.BUY;
@@ -1398,43 +1361,25 @@ public final class ShopMenus implements Listener {
         int scale = currencyScale(ledger, a.currencyKey());
         long minBid = auctions.minimumNextBid(a);
         String minStr = MoneyMath128.formatMinor(minBid, scale);
-        List<QuickAction> quick = new ArrayList<>();
-        quick.add(new QuickAction("min", AetherText.render("<yellow>最低加价 (" + minStr + ")")));
-        if (a.buyoutPrice() > 0L) {
-            quick.add(new QuickAction("buyout", AetherText.render("<green>直接秒杀 (" + MoneyMath128.formatMinor(a.buyoutPrice(), scale) + ")")));
-        }
-        AetherDialogs.nativeDialogs().showActionForm(
-                plugin, player,
-                AetherText.render("<gold><bold>参与竞拍出价</bold>"),
-                AetherText.render("<gray>防狙击自动延时 · 被超价时冻结资金瞬间原路退还"),
-                List.of(new TextField("bid", AetherText.render("<gold>出价金额"), minStr, 32)),
-                quick,
-                AetherText.render("<green>确认出价"),
-                AetherText.render("<gray>返回"),
-                DialogOptions.DEFAULT.withColumns(2).withItemPreview(a.itemStack(), null)
-                        .withOnCancel(() -> openAuctionBrowser(player, stateOf(player).auctionFilter, false)),
-                (actionId, values) -> {
+        dialogs.open(player, "bid", Map.of("item", a.itemStack(), "minimum", minBid, "initial", minStr, "scale", scale,
+                "has_buyout", a.buyoutPrice() > 0L, "buyout", MoneyMath128.formatMinor(a.buyoutPrice(), scale)),
+                () -> openAuctionBrowser(player, stateOf(player).auctionFilter, false), context -> {
+                    String actionId = context.variable("row.argument");
                     if ("buyout".equals(actionId)) {
                         var res = auctions.buyNow(player.getUniqueId(), a.auctionId());
-                        player.sendMessage(AetherText.render(res.success()
-                                ? "<green>✔ 秒杀成功！请前往 <white>/escrow <green>领取拍品。"
-                                : "<red>✖ 秒杀失败: " + res.code()));
+                        if (res.success()) messages.send(player, "auction.buyout-success");
+                        else messages.sendArgs(player, "auction.buyout-failed", "code", res.code());
                         openAuctionBrowser(player, stateOf(player).auctionFilter, false);
                         return;
                     }
-                    long bidMinor = minBid;
-                    if (!"min".equals(actionId)) {
-                        var parsed = ShopMath.parsePriceMinor(String.valueOf(values.getOrDefault("bid", minStr)), scale);
-                        if (parsed.isEmpty()) {
-                            player.sendMessage(AetherText.render("<red>无效出价金额。"));
-                            return;
-                        }
-                        bidMinor = parsed.getAsLong();
-                    }
+                    long bidMinor = "min".equals(actionId) ? minBid : context.submission().require("bid", Long.class);
                     var res = auctions.placeBid(player.getUniqueId(), a.auctionId(), bidMinor);
-                    player.sendMessage(AetherText.render(res.success()
-                            ? "<green>✔ 出价成功！" + (res.extended() ? " <aqua>(触发防狙击自动延时!)" : "")
-                            : "<red>✖ 出价失败: <gray>" + res.code()));
+                    if (res.success()) {
+                        messages.sendArgs(player, "auction.bid-success",
+                                TagArgs.parsed("extended", res.extended() ? messages.raw(player, "auction.bid-extended") : ""));
+                    } else {
+                        messages.sendArgs(player, "auction.bid-failed", "code", res.code());
+                    }
                     openAuctionBrowser(player, stateOf(player).auctionFilter, false);
                 }
         );
@@ -1447,24 +1392,23 @@ public final class ShopMenus implements Listener {
         if (w == null) return;
         Location target = new Location(w, shop.blockX() + 0.5, shop.blockY() + 1.0, shop.blockZ() + 0.5);
         if (!EcosystemBridges.canTeleportToShop(player, target)) {
-            player.sendMessage(AetherText.render("<red>你无法传送到该岛屿商店（已被封禁或岛屿已锁定）。"));
+            messages.send(player, "pshop.tp-blocked");
             return;
         }
         player.closeInventory();
         EcosystemBridges.teleportSafely(player, target);
-        player.sendMessage(AetherText.render("<green>✔ 已传送至目标箱子商店！"));
+        messages.send(player, "pshop.tp-success");
     }
 
     public void sendMetricsReport(CommandSender sender) {
         EconomyLedgerService ledger = ledgerSupplier.get();
         EconomyReports reports = reportsSupplier.get();
-        sender.sendMessage(AetherText.render("<gradient:#38bdf8:#34d399><bold>═══ AetherShop 宏观经济实时报告 ═══</bold></gradient>"));
-        sender.sendMessage(AetherText.render(
-                "<gray>流动性池: <white>" + market.pools().size()
-                + " <dark_gray>| <gray>箱子商店: <white>" + playerShops.totalShopCount()
-                + " <dark_gray>| <gray>拍卖行: <white>" + auctions.activeCount()
-                + " <dark_gray>| <gray>求购单: <white>" + buyOrders.activeCount()
-        ));
+        sender.sendMessage(messages.render(sender, "admin.metrics-header"));
+        sender.sendMessage(messages.renderArgs(sender, "admin.metrics-counts",
+                "pools", market.pools().size(),
+                "pshops", playerShops.totalShopCount(),
+                "auctions", auctions.activeCount(),
+                "buyorders", buyOrders.activeCount()));
         if (ledger != null && reports != null) {
             CurrencySpec primary = ledger.currencies().find(market.activeCurrencyId()).orElse(null);
             if (primary != null) {
@@ -1474,12 +1418,12 @@ public final class ShopMenus implements Listener {
                     long p2p = snap.channels().values().stream().mapToLong(f -> f.p2p().longValue()).sum();
                     String sym = primary.symbol();
                     int scale = primary.scale();
-                    sender.sendMessage(AetherText.render(
-                            "<gold>[" + primary.displayName() + " 24h] <gray>M2总供应: <white>" + sym + MoneyMath128.formatMinor(snap.supply().longValue(), scale)
-                            + " <dark_gray>| <green>印钞: +" + sym + MoneyMath128.formatMinor(faucet, scale)
-                            + " <dark_gray>| <red>回收: -" + sym + MoneyMath128.formatMinor(sink, scale)
-                            + " <dark_gray>| <aqua>P2P流通: " + sym + MoneyMath128.formatMinor(p2p, scale)
-                    ));
+                    sender.sendMessage(messages.renderArgs(sender, "admin.metrics-currency",
+                            "currency", primary.displayName(),
+                            "supply", sym + MoneyMath128.formatMinor(snap.supply().longValue(), scale),
+                            "faucet", sym + MoneyMath128.formatMinor(faucet, scale),
+                            "sink", sym + MoneyMath128.formatMinor(sink, scale),
+                            "p2p", sym + MoneyMath128.formatMinor(p2p, scale)));
                 });
             }
         }
@@ -1490,7 +1434,7 @@ public final class ShopMenus implements Listener {
         ItemSignature sig = BuyOrderService.canonicalOrderSignature(proto);
         int has = InventoryOps.countMatching(player.getInventory(), sig, false);
         if (has <= 0) {
-            player.sendMessage(AetherText.render("<red>你的背包中没有匹配的物品可供货。"));
+            messages.send(player, "buyorder.no-matching-items");
             return;
         }
         int qty = Math.min(has, order.qtyRemaining());
@@ -1504,8 +1448,9 @@ public final class ShopMenus implements Listener {
         }
         if (report.totalFilled() > 0) {
             long net = report.sellerNetPayouts().values().stream().mapToLong(Long::longValue).sum();
-            player.sendMessage(AetherText.render("<green>✔ 供货成功！成交 <white>x" + report.totalFilled()
-                    + " <gray>| 实得 <gold>" + fmtCurrency(ledgerSupplier.get(), order.currencyKey(), net)));
+            messages.sendArgs(player, "buyorder.filled",
+                    "qty", report.totalFilled(),
+                    "payout", fmtCurrency(ledgerSupplier.get(), order.currencyKey(), net));
         }
     }
 
@@ -1565,7 +1510,7 @@ public final class ShopMenus implements Listener {
 
     private record AdminEmcCard(String key, ItemStack icon, String title, String lore) {}
 
-    private List<AdminEmcCard> buildAdminEmcCards(String view) {
+    private List<AdminEmcCard> buildAdminEmcCards(Player viewer, String view) {
         var emc = market.emc();
         if (emc == null) return List.of();
         List<AdminEmcCard> out = new ArrayList<>();
@@ -1574,12 +1519,16 @@ public final class ShopMenus implements Listener {
             if (emcShop != null) {
                 for (var prod : emcShop.products().values()) {
                     String cat = emc.categories().getOrDefault(prod.productId(), "decor");
-                    String status = (prod.canBuy() ? "<green>可买" : "<red>禁买") + " <dark_gray>/ " + (prod.canSell() ? "<yellow>可卖" : "<red>禁卖");
+                    String buyStatus = messages.raw(viewer, prod.canBuy() ? "ui-menus.admin.emc-card-can-buy" : "ui-menus.admin.emc-card-no-buy");
+                    String sellStatus = messages.raw(viewer, prod.canSell() ? "ui-menus.admin.emc-card-can-sell" : "ui-menus.admin.emc-card-no-sell");
                     out.add(new AdminEmcCard(
                             prod.productId(),
                             prod.displayItem().createStack(),
-                            "<aqua>" + prod.productId(),
-                            "<gray>分类: <white>" + cat + " <dark_gray>| " + status + "\n<yellow>左键详情 · 右键查看依赖树"
+                            "<aqua>" + mmEscape(prod.productId()),
+                            rawFmt(viewer, "ui-menus.admin.emc-card-derived-lore",
+                                    "category", mmEscape(cat),
+                                    "buy_status", buyStatus,
+                                    "sell_status", sellStatus)
                     ));
                 }
             }
@@ -1590,31 +1539,36 @@ public final class ShopMenus implements Listener {
                 out.add(new AdminEmcCard(
                         cut.key(),
                         new ItemStack(Material.SHEARS),
-                        "<yellow>✂ 切边: <white>" + cut.key(),
-                        "<gray>输出: <white>" + cut.output() + "\n<dark_gray>由 Plan A 熔炼切边规则维护"
+                        rawFmt(viewer, "ui-menus.admin.emc-card-cut-title", "key", mmEscape(cut.key())),
+                        rawFmt(viewer, "ui-menus.admin.emc-card-cut-lore", "output", mmEscape(cut.output()))
                 ));
             }
             for (String bi : market.config().emc().items()) {
                 out.add(new AdminEmcCard(bi, new ItemStack(Material.BARRIER),
-                        "<red>✖ 黑名单物品: <white>" + bi, "<gray>已从 EMC 自动衍生中屏蔽"));
+                        rawFmt(viewer, "ui-menus.admin.emc-card-bl-item-title", "key", mmEscape(bi)),
+                        messages.raw(viewer, "ui-menus.admin.emc-card-bl-item-lore")));
             }
             for (String br : market.config().emc().recipes()) {
                 out.add(new AdminEmcCard(br, new ItemStack(Material.BARRIER),
-                        "<red>✖ 黑名单配方: <white>" + br, "<gray>已从 EMC 配方扫描中屏蔽"));
+                        rawFmt(viewer, "ui-menus.admin.emc-card-bl-recipe-title", "key", mmEscape(br)),
+                        messages.raw(viewer, "ui-menus.admin.emc-card-bl-recipe-lore")));
             }
             return out;
         }
+        String sep = messages.raw(viewer, "common.list-separator");
+        String none = messages.raw(viewer, "common.none");
         for (var advice : emc.advice()) {
             var item = emc.items().get(advice.item());
-            String samples = advice.unlocks().isEmpty() ? "无"
-                    : String.join("、", advice.unlocks().stream().limit(4).toList());
+            String samples = advice.unlocks().isEmpty() ? none
+                    : mmEscape(String.join(sep, advice.unlocks().stream().limit(4).toList()));
             out.add(new AdminEmcCard(
                     advice.item(),
                     item == null ? new ItemStack(Material.PAPER) : item.createStack(),
-                    "<gold><bold>" + advice.item() + "</bold>",
-                    "<gray>立即解锁: <green>+" + advice.unlocks().size() + " <dark_gray>| <gray>总关联: <aqua>" + advice.reach()
-                            + "\n<dark_gray>示例: <gray>" + samples
-                            + "\n<yellow>左键上架原子 · 右键看完整清单"
+                    "<gold><bold>" + mmEscape(advice.item()) + "</bold>",
+                    rawFmt(viewer, "ui-menus.admin.emc-card-advice-lore",
+                            "unlocks", advice.unlocks().size(),
+                            "reach", advice.reach(),
+                            "samples", samples)
             ));
         }
         return out;
@@ -1631,16 +1585,16 @@ public final class ShopMenus implements Listener {
                 String markupHint = "";
                 if (isEmcDerived && market.config().emc().markup() > 1.0001) {
                     int pct = (int) Math.round((market.config().emc().markup() - 1.0) * 100.0);
-                    markupHint = " <dark_gray>(含 +" + pct + "% 加工费)";
+                    markupHint = rawFmt(player, "ui-menus.server-shop.markup-hint", "pct", pct);
                 }
                 String priceLabel = (buyQ.netMinor() == 0L && buyQ.currencyLegs().isEmpty())
-                        ? (prod.buyCosts().isEmpty() ? "<aqua>免费领取" : "<gold>以物易物")
+                        ? messages.raw(player, prod.buyCosts().isEmpty() ? "ui-menus.server-shop.price-free" : "ui-menus.server-shop.price-barter")
                         : "<gold>" + formatQuote(ledger, buyQ);
-                lines.add("<green>买入价: " + priceLabel + markupHint);
+                lines.add(rawFmt(player, "ui-menus.server-shop.buy-price", "price", priceLabel, "markup", markupHint));
             }
         }
         if (!prod.giveItem()) {
-            lines.add("<light_purple>✦ 虚拟权益/指令商品 <dark_gray>(购买自动生效，不占背包)");
+            lines.add(messages.raw(player, "ui-menus.server-shop.virtual-product"));
         }
         if (prod.canSell()) {
             TradeQuote sellQ = pipeline.quoteServerProduct(prod, TradeSide.SELL, ch, player.getUniqueId(), 1, true);
@@ -1648,9 +1602,10 @@ public final class ShopMenus implements Listener {
                 String retHint = "";
                 if (isEmcDerived && market.config().emc().retention() < 0.9999) {
                     int pct = (int) Math.round(market.config().emc().retention() * 100.0);
-                    retHint = " <dark_gray>(" + pct + "% 原料折算)";
+                    retHint = rawFmt(player, "ui-menus.server-shop.retention-hint", "pct", pct);
                 }
-                lines.add("<yellow>回收价: <gold>" + formatQuote(ledger, sellQ) + retHint);
+                lines.add(rawFmt(player, "ui-menus.server-shop.sell-price",
+                        "price", formatQuote(ledger, sellQ), "retention", retHint));
             }
         }
         if (prod.liquidityPoolId() != null) {
@@ -1659,18 +1614,23 @@ public final class ShopMenus implements Listener {
                 long now = System.currentTimeMillis();
                 double stock = pool.effectiveStock(now);
                 double median = pool.effectiveMedian();
-                String trend = stock < median * 0.9 ? "<red>▲ 稀缺溢价" : (stock > median * 1.1 ? "<aqua>▼ 供应充裕" : "<gray>● 供需均衡");
-                lines.add("<dark_gray>行情: " + trend + " <aqua>" + market.renderSparkline(pool.id(), 12));
+                String trend = messages.raw(player, stock < median * 0.9
+                        ? "ui-menus.server-shop.trend-scarce"
+                        : (stock > median * 1.1 ? "ui-menus.server-shop.trend-surplus" : "ui-menus.server-shop.trend-balanced"));
+                lines.add(rawFmt(player, "ui-menus.server-shop.trend-line",
+                        "trend", trend, "sparkline", market.renderSparkline(pool.id(), 12)));
                 var promo = market.activePromotions().get(pool.id());
                 if (promo != null && promo.isActive(now)) {
-                    lines.add("<light_purple>✦ " + promo.label() + " (-" + (int) Math.round(promo.buyDiscountRate() * 100.0) + "%)");
+                    lines.add(rawFmt(player, "ui-menus.server-shop.promo-line",
+                            "label", mmEscape(resolvePromoLabel(player, promo)),
+                            "pct", (int) Math.round(promo.buyDiscountRate() * 100.0)));
                 }
             }
         }
         if (isEmcDerived) {
             var route = market.composition(prod, System.currentTimeMillis());
             if (route != null) {
-                lines.add("<gray>▸ 实时最优材料构成 <dark_gray>(" + route.recipe() + ")");
+                lines.add(rawFmt(player, "ui-menus.server-shop.emc-composition-header", "recipe", mmEscape(route.recipe())));
                 var emc = market.emc();
                 route.units().forEach((poolId, weight) -> {
                     String item = emc == null ? poolId : emc.graph().atoms().values().stream()
@@ -1682,14 +1642,14 @@ public final class ShopMenus implements Listener {
                         if (pct > 0.05) pctBadge = String.format(Locale.ROOT, "<red>▲ +%.1f%%", pct);
                         else if (pct < -0.05) pctBadge = String.format(Locale.ROOT, "<green>▼ %.1f%%", pct);
                     }
-                    lines.add("<dark_gray>  · <white>" + item + " <gray>×" + String.format(Locale.ROOT, "%.4g", weight)
+                    lines.add("<dark_gray>  · <white>" + mmEscape(item) + " <gray>×" + String.format(Locale.ROOT, "%.4g", weight)
                             + " " + pctBadge + " <aqua>" + market.renderSparkline(poolId, 8));
                 });
-                lines.add("<dark_gray>▸ 买卖将实时同步影响上述 " + route.units().size() + " 个原材料池");
+                lines.add(rawFmt(player, "ui-menus.server-shop.emc-composition-footer", "count", route.units().size()));
             }
             if (!prod.buyConditionRaw().isEmpty()) {
                 int playerPhase = market.progression().snapshotOrDefault(player.getUniqueId()).currentPhaseOrder();
-                lines.add(resolveFriendlyPhaseHint(prod.buyConditionRaw(), playerPhase));
+                lines.add(resolveFriendlyPhaseHint(player, prod.buyConditionRaw(), playerPhase));
             }
         }
         // Evaluate and append conditional DSL lore-hints!
@@ -1697,23 +1657,26 @@ public final class ShopMenus implements Listener {
         long now = System.currentTimeMillis();
         if (prod.limits().player().maxBuy() > 0L) {
             long used = market.getBoughtCount(player.getUniqueId().toString(), prod.qualifiedId(), now);
-            lines.add("<gray>个人限购: <white>" + used + " / " + prod.limits().player().maxBuy());
+            lines.add(rawFmt(player, "ui-menus.server-shop.limit-player-buy",
+                    "used", used, "max", prod.limits().player().maxBuy()));
         }
         if (prod.limits().server().maxBuy() > 0L) {
             long used = market.getBoughtCount(MarketService.SERVER_OWNER_KEY, prod.qualifiedId(), now);
-            lines.add("<gray>全服库存: <white>" + Math.max(0L, prod.limits().server().maxBuy() - used) + " / " + prod.limits().server().maxBuy());
+            lines.add(rawFmt(player, "ui-menus.server-shop.limit-server-stock",
+                    "remaining", Math.max(0L, prod.limits().server().maxBuy() - used),
+                    "max", prod.limits().server().maxBuy()));
         }
         lines.add("");
         if (editing) {
-            lines.add("<light_purple><bold>[编辑模式] 点击打开在线 Dialog 编辑器</bold>");
+            lines.add(messages.raw(player, "ui-menus.server-shop.edit-mode-hint"));
         } else if (!isEmcDerived) {
-            if (prod.canBuy()) lines.add("<dark_gray>▸ <green>左键买 x1 <dark_gray>| <green>Shift+左键选量");
-            if (prod.canSell()) lines.add("<dark_gray>▸ <yellow>右键卖 x1 <dark_gray>| <yellow>Shift+右键精确最大可卖");
+            if (prod.canBuy()) lines.add(messages.raw(player, "ui-menus.server-shop.controls-buy"));
+            if (prod.canSell()) lines.add(messages.raw(player, "ui-menus.server-shop.controls-sell"));
         }
         return String.join("\n", lines);
     }
 
-    private String resolveFriendlyPhaseHint(List<String> buyConds, int playerPhase) {
+    private String resolveFriendlyPhaseHint(Player player, List<String> buyConds, int playerPhase) {
         int maxReqPhase = -1;
         for (String c : buyConds) {
             String t = c.trim();
@@ -1726,39 +1689,45 @@ public final class ShopMenus implements Listener {
         if (maxReqPhase >= 0) {
             final int requiredPhase = maxReqPhase;
             String phaseName = market.config().progressionPhases().stream()
-                    .filter(r -> r.order() == requiredPhase).map(r -> r.id()).findFirst().orElse("阶段 " + requiredPhase);
+                    .filter(r -> r.order() == requiredPhase).map(r -> r.id()).findFirst()
+                    .orElseGet(() -> rawFmt(player, "ui-menus.server-shop.phase-fallback", "phase", requiredPhase));
             if (playerPhase < requiredPhase) {
-                return "<red>🔒 需推进单方块至 <yellow>[" + phaseName + "] <red>解锁购买（继承自原材料）";
+                return rawFmt(player, "ui-menus.server-shop.phase-locked", "phase", mmEscape(phaseName));
             }
-            return "<green>✔ 已解锁单方块阶段条件 <dark_gray>(" + phaseName + ")";
+            return rawFmt(player, "ui-menus.server-shop.phase-unlocked", "phase", mmEscape(phaseName));
         }
-        return "<gray>购买条件: <yellow>" + String.join("、", buyConds);
+        String sep = messages.raw(player, "common.list-separator");
+        return rawFmt(player, "ui-menus.server-shop.buy-conditions", "conditions", mmEscape(String.join(sep, buyConds)));
     }
 
-    private List<ModEntry> buildModerationList(String filter) {
+    private List<ModEntry> buildModerationList(Player viewer, String filter) {
         EconomyLedgerService ledger = ledgerSupplier.get();
         List<ModEntry> out = new ArrayList<>();
         if ("ALL".equals(filter) || "PSHOP".equals(filter)) {
             for (var s : playerShops.allShops()) {
-                out.add(new ModEntry("<green>箱子商店", s.shopId(), s.ownerUuid(),
+                out.add(new ModEntry(ModKind.PSHOP, s.shopId(), s.ownerUuid(),
                         fmtCurrency(ledger, s.currencyKey(), s.unitPriceMinor()),
-                        s.world() + " (" + s.blockX() + "," + s.blockY() + "," + s.blockZ() + ") 库存:" + s.cachedStock(),
+                        rawFmt(viewer, "ui-menus.admin.mod-detail-pshop",
+                                "world", s.world(), "x", s.blockX(), "y", s.blockY(), "z", s.blockZ(),
+                                "stock", s.cachedStock()),
                         s.prototype()));
             }
         }
         if ("ALL".equals(filter) || "AUCTION".equals(filter)) {
             for (var a : auctions.query(QueryFilterState.DEFAULT)) {
-                out.add(new ModEntry("<gold>拍卖行", a.auctionId(), a.sellerUuid(),
+                out.add(new ModEntry(ModKind.AUCTION, a.auctionId(), a.sellerUuid(),
                         fmtCurrency(ledger, a.currencyKey(), a.currentPrice()),
-                        a.mode() == AuctionHouseService.MODE_BIN ? "BIN" : "BID",
+                        messages.raw(viewer, a.mode() == AuctionHouseService.MODE_BIN
+                                ? "ui-menus.admin.mod-detail-bin" : "ui-menus.admin.mod-detail-bid"),
                         a.itemStack()));
             }
         }
         if ("ALL".equals(filter) || "BUYORDER".equals(filter)) {
             for (var o : buyOrders.query(QueryFilterState.DEFAULT)) {
-                out.add(new ModEntry("<aqua>求购单", o.orderId(), o.buyerUuid(),
+                out.add(new ModEntry(ModKind.BUYORDER, o.orderId(), o.buyerUuid(),
                         fmtCurrency(ledger, o.currencyKey(), o.unitPriceMinor()),
-                        "剩余 " + o.qtyRemaining() + "/" + o.qtyTotal(),
+                        rawFmt(viewer, "ui-menus.admin.mod-detail-buyorder",
+                                "remaining", o.qtyRemaining(), "total", o.qtyTotal()),
                         o.prototype()));
             }
         }
@@ -1773,15 +1742,19 @@ public final class ShopMenus implements Listener {
         return refTotal <= 0L ? Double.MAX_VALUE : (double) a.currentPrice() / (double) refTotal;
     }
 
-    private String formatAuctionPremiumLine(AuctionHouseService.Auction a, ItemStack stack) {
+    private String formatAuctionPremiumLine(Player viewer, AuctionHouseService.Auction a, ItemStack stack) {
         long serverUnit = estimateServerBuyMinor(stack);
         if (serverUnit <= 0L) return "";
         long refTotal = ShopMath.multiplyClamped(serverUnit, Math.max(1, stack.getAmount()));
         if (refTotal <= 0L) return "";
         double pct = ((double) (a.currentPrice() - refTotal) / refTotal) * 100.0;
-        return pct <= -1.0
-                ? String.format(Locale.ROOT, "<green>✦ 低于官价 %.1f%%\n", Math.abs(pct))
-                : (pct >= 1.0 ? String.format(Locale.ROOT, "<red>▲ 溢价官服 +%.1f%%\n", pct) : "<gray>● 贴近官服价\n");
+        if (pct <= -1.0) {
+            return rawFmt(viewer, "ui-menus.auction.premium-below", "pct", String.format(Locale.ROOT, "%.1f", Math.abs(pct)));
+        }
+        if (pct >= 1.0) {
+            return rawFmt(viewer, "ui-menus.auction.premium-above", "pct", String.format(Locale.ROOT, "%.1f", pct));
+        }
+        return messages.raw(viewer, "ui-menus.auction.premium-near");
     }
 
     private static boolean isPreviewableContainer(ItemStack stack) {
@@ -1817,8 +1790,7 @@ public final class ShopMenus implements Listener {
         TradeQuote q = res.quote();
         String priceStr = q != null ? formatQuote(ledgerSupplier.get(), q) : "0";
         String overflow = res.escrowedItems() > 0
-                ? messages.raw("shop.overflow-escrow", " <yellow>(溢出 {count} 件已存入 /escrow)")
-                        .replace("{count}", String.valueOf(res.escrowedItems()))
+                ? rawFmt(player, "shop.overflow-escrow", "count", res.escrowedItems())
                 : "";
         messages.send(player, buy ? "shop.buy-success" : "shop.sell-success",
                 ShopMessages.tag("qty", res.actualQuantity()),
@@ -1889,6 +1861,80 @@ public final class ShopMenus implements Listener {
         OfflinePlayer op = Bukkit.getOfflinePlayer(uuid);
         String name = op.getName();
         return (name != null && !name.isBlank()) ? name : uuid.toString().substring(0, 8);
+    }
+
+    private String resolveShopTitle(Player viewer, ShopDsl.ShopSpec shop) {
+        return com.aether.shop.plugin.emc.EmcCatalog.SHOP.equals(shop.shopId())
+                ? messages.raw(viewer, "ui-menus.emc.hub-title")
+                : shop.titleMiniMessage();
+    }
+
+    private String resolveShopDesc(Player viewer, ShopDsl.ShopSpec shop) {
+        if (com.aether.shop.plugin.emc.EmcCatalog.SHOP.equals(shop.shopId())) {
+            return messages.raw(viewer, "ui-menus.emc.hub-desc");
+        }
+        return shop.description().isEmpty()
+                ? messages.raw(viewer, "ui-menus.hub.default-desc")
+                : String.join("\n", shop.description());
+    }
+
+    private String resolvePromoLabel(Player viewer, MarketService.ActivePromotion promo) {
+        return (promo.label() == null || promo.label().isBlank())
+                ? messages.raw(viewer, "promo.default-label")
+                : promo.label();
+    }
+
+    private String localizeSort(Player viewer, String sortMode) {
+        if (sortMode == null) return "";
+        String key = switch (sortMode.toUpperCase(Locale.ROOT)) {
+            case "PRICE_ASC" -> "common.sort-modes.price-asc";
+            case "PRICE_DESC" -> "common.sort-modes.price-desc";
+            case "STOCK_DESC" -> "common.sort-modes.stock-desc";
+            case "ENDING_SOON" -> "common.sort-modes.ending-soon";
+            case "PREMIUM_ASC" -> "common.sort-modes.premium-asc";
+            case "NEWEST" -> "common.sort-modes.newest";
+            case "QTY_DESC" -> "common.sort-modes.qty-desc";
+            default -> null;
+        };
+        if (key == null) return sortMode;
+        String text = messages.raw(viewer, key);
+        return text.isEmpty() ? sortMode : text;
+    }
+
+    private String localizeFilter(Player viewer, String category) {
+        String key = switch (category.toUpperCase(Locale.ROOT)) {
+            case "SELL" -> "common.filters.sell";
+            case "BUY" -> "common.filters.buy";
+            case "BIN" -> "common.filters.bin";
+            case "BID" -> "common.filters.bid";
+            default -> null;
+        };
+        if (key == null) return category;
+        String text = messages.raw(viewer, key);
+        return text.isEmpty() ? category : text;
+    }
+
+    private String localizeModFilter(Player viewer, String filter) {
+        String key = switch (filter.toUpperCase(Locale.ROOT)) {
+            case "PSHOP" -> "common.filters.pshop";
+            case "AUCTION" -> "common.filters.auction";
+            case "BUYORDER" -> "common.filters.buyorder";
+            default -> "common.all";
+        };
+        String text = messages.raw(viewer, key);
+        return text.isEmpty() ? filter : text;
+    }
+
+    private String rawFmt(Player viewer, String key, Object... pairs) {
+        String text = messages.raw(viewer, key);
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            text = text.replace("{" + pairs[i] + "}", String.valueOf(pairs[i + 1]));
+        }
+        return text;
+    }
+
+    private static String mmEscape(@Nullable String s) {
+        return s == null ? "" : s.replace("<", "\\<");
     }
 
     private static Material resolveMaterialFromItemKey(String key) {

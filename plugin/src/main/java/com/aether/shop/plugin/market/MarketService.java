@@ -408,7 +408,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
             return true;
         }
         p.setPromoBuyDiscount(clamped);
-        activePromotions.put(poolId, new ActivePromotion(poolId, clamped, exp, label == null ? "促销" : label));
+        activePromotions.put(poolId, new ActivePromotion(poolId, clamped, exp, label == null ? "" : label));
         bumpEpoch();
         rebuildWorthSnapshot(Set.of(poolId));
         if (subscriptionBus != null) {

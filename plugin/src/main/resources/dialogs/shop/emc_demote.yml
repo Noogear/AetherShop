@@ -1,0 +1,18 @@
+title: '<lang:ui-dialogs.emc-demote.title>'
+permission: aethershop.admin
+options: {after-action: close}
+body:
+  item: {type: item, item-ref: '{item}'}
+  details:
+    - '<lang:ui-dialogs.emc-demote.detail-1>'
+    - '<lang:ui-dialogs.emc-demote.detail-2>'
+inputs:
+  smelting:
+    type: single-option
+    label: '<lang:ui-dialogs.emc-demote.smelting>'
+    initial: demote
+    options:
+      demote: '<lang:ui-dialogs.emc-demote.opt-demote>'
+      retain: '<lang:ui-dialogs.emc-demote.opt-retain>'
+"yes": {label: '<lang:ui-dialogs.emc-demote.confirm>', actions: ['call: shop:submit']}
+"no": {label: '<lang:ui-dialogs.common.cancel>'}

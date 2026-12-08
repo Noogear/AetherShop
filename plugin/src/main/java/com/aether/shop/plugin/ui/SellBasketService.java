@@ -17,8 +17,8 @@ import com.aether.shop.plugin.orders.BuyOrderService;
 import com.aether.shop.plugin.storage.EscrowService;
 import com.aether.shop.plugin.tx.TransactionPipeline;
 import com.aether.shop.plugin.util.ShopMath;
-import com.aether.text.AetherText;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -93,11 +93,11 @@ public final class SellBasketService implements Listener, AutoCloseable {
     public void open(Player player) {
         if (player == null || !player.isOnline()) return;
         if (worthOverlay != null) {
-            worthOverlay.attachViewer(player.getUniqueId());
+            worthOverlay.attachViewer(player.getUniqueId(), messages.resolveLocale(player));
         }
         staging.open(
                 player,
-                messages.render("basket.title", player.locale()),
+                messages.render(player, "basket.title"),
                 ROWS,
                 this::isSellableItem,
                 new EphemeralStagingWidget.SessionCallbacks() {
@@ -169,7 +169,7 @@ public final class SellBasketService implements Listener, AutoCloseable {
     private void confirmSell(Player player, Inventory inv) {
         List<ItemStack> drained = staging.drainAndSettle(inv);
         if (drained.isEmpty()) {
-            player.sendMessage(AetherText.render("<yellow>回收篮中没有可出售的物品。"));
+            messages.send(player, "basket.empty");
             return;
         }
         List<ItemStack> unsold = new ArrayList<>();
@@ -186,7 +186,7 @@ public final class SellBasketService implements Listener, AutoCloseable {
         player.closeInventory();
 
         if (summary.soldItems() <= 0) {
-            player.sendMessage(AetherText.render("<red>没有物品成功出售，已全部退回背包。"));
+            messages.send(player, "basket.nothing-sold");
             return;
         }
         StringBuilder payoutText = new StringBuilder();
@@ -199,30 +199,32 @@ public final class SellBasketService implements Listener, AutoCloseable {
             payoutText.append("<gold>").append(sym).append(MoneyMath128.formatMinor(e.getValue(), scale));
         }
         String boNote = summary.buyOrderItems() > 0
-                ? " <aqua>(其中 " + summary.buyOrderItems() + " 个优先高价成交求购单)" : "";
-        player.sendMessage(AetherText.render(
-                "<green>✔ 回收篮结算完成！共出售 <white>" + summary.soldItems() + " <green>件，实得 " + payoutText + boNote
-        ));
+                ? messages.raw(player, "shop.quick-sell-bo-note").replace("{bo_count}", String.valueOf(summary.buyOrderItems()))
+                : "";
+        messages.send(player, "basket.settled",
+                ShopMessages.tag("count", summary.soldItems()),
+                ShopMessages.parsedTag("payout", payoutText.toString()),
+                ShopMessages.parsedTag("bo_note", boNote));
     }
 
     private void renderControls(Player player, Inventory inv, List<ItemStack> staged) {
-        ItemStack filler = makeIcon(Material.GRAY_STAINED_GLASS_PANE, " ", List.of());
+        ItemStack filler = makeIcon(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "), List.of());
         for (int i = STAGING_SLOTS; i < ROWS * 9; i++) {
             inv.setItem(i, filler);
         }
 
         inv.setItem(SLOT_FILL_INV, makeIcon(
                 Material.HOPPER,
-                "<aqua><bold>一键装入背包可售物品</bold>",
-                List.of("<gray>将背包内所有支持收购的物品", "<gray>自动移入上方回收篮进行估价。")
+                messages.render(player, "basket.fill-name"),
+                List.of(messages.render(player, "basket.fill-lore-1"), messages.render(player, "basket.fill-lore-2"))
         ));
 
         // Live preview quote (pure, zero side effects!)
-        List<String> confirmLore = new ArrayList<>();
+        List<Component> confirmLore = new ArrayList<>();
         if (staged.isEmpty()) {
-            confirmLore.add("<gray>将物品拖入上方空格即可实时估价。");
-            confirmLore.add("<dark_gray>· 支持多币种、渐进衰减与求购单优先高价匹配");
-            inv.setItem(SLOT_CONFIRM, makeIcon(Material.GRAY_DYE, "<gray><bold>暂无待售物品</bold>", confirmLore));
+            confirmLore.add(messages.render(player, "basket.empty-btn-lore-1"));
+            confirmLore.add(messages.render(player, "basket.empty-btn-lore-2"));
+            inv.setItem(SLOT_CONFIRM, makeIcon(Material.GRAY_DYE, messages.render(player, "basket.empty-btn-name"), confirmLore));
         } else {
             int totalQty = 0;
             int boQty = 0;
@@ -261,27 +263,29 @@ public final class SellBasketService implements Listener, AutoCloseable {
                 }
             }
 
-            confirmLore.add("<gray>待售总数: <white>" + totalQty + " 件");
+            confirmLore.add(messages.renderArgs(player, "basket.confirm-total", "count", totalQty));
             if (boQty > 0) {
-                confirmLore.add("<aqua>✦ 其中 " + boQty + " 件将优先匹配高价求购单");
+                confirmLore.add(messages.renderArgs(player, "basket.confirm-bo-note", "count", boQty));
             }
-            confirmLore.add("<gray>预计实得:");
+            confirmLore.add(messages.render(player, "basket.confirm-payout-header"));
             for (var e : estPayouts.entrySet()) {
                 CurrencySpec spec = ledger != null ? ledger.currencies().find(e.getKey().key()).orElse(null) : null;
                 String sym = spec != null ? spec.symbol() : "";
                 int scale = spec != null ? spec.scale() : 2;
                 String name = spec != null ? spec.displayName() : e.getKey().key();
-                confirmLore.add("  <gold>" + sym + MoneyMath128.formatMinor(e.getValue(), scale) + " <dark_gray>(" + name + ")");
+                confirmLore.add(messages.renderArgs(player, "basket.confirm-payout-line",
+                        "amount", sym + MoneyMath128.formatMinor(e.getValue(), scale),
+                        "currency", name));
             }
-            confirmLore.add("");
-            confirmLore.add("<green>▶ 点击立即确认出售");
-            inv.setItem(SLOT_CONFIRM, makeIcon(Material.EMERALD, "<green><bold>确认出售全部</bold>", confirmLore));
+            confirmLore.add(Component.empty());
+            confirmLore.add(messages.render(player, "basket.confirm-hint"));
+            inv.setItem(SLOT_CONFIRM, makeIcon(Material.EMERALD, messages.render(player, "basket.confirm-name"), confirmLore));
         }
 
         inv.setItem(SLOT_CANCEL, makeIcon(
                 Material.BARRIER,
-                "<red><bold>关闭并退回物品</bold>",
-                List.of("<gray>关闭界面或断线时，所有物品", "<gray>将 100% 自动退回背包或 /escrow。")
+                messages.render(player, "basket.cancel-name"),
+                List.of(messages.render(player, "basket.cancel-lore-1"), messages.render(player, "basket.cancel-lore-2"))
         ));
     }
 
@@ -310,14 +314,14 @@ public final class SellBasketService implements Listener, AutoCloseable {
         }
     }
 
-    private static ItemStack makeIcon(Material mat, String nameMm, List<String> loreMm) {
+    private static ItemStack makeIcon(Material mat, Component name, List<Component> lore) {
         ItemStack item = new ItemStack(mat);
         var meta = item.getItemMeta();
         if (meta != null) {
-            meta.displayName(AetherText.render("<!italic>" + nameMm));
-            if (!loreMm.isEmpty()) {
-                List<Component> lines = new ArrayList<>(loreMm.size());
-                for (String s : loreMm) lines.add(AetherText.render("<!italic>" + s));
+            meta.displayName(name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
+            if (!lore.isEmpty()) {
+                List<Component> lines = new ArrayList<>(lore.size());
+                for (Component c : lore) lines.add(c.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
                 meta.lore(lines);
             }
             item.setItemMeta(meta);

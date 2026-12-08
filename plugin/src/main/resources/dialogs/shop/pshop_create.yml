@@ -1,0 +1,21 @@
+title: '<lang:ui-dialogs.pshop-create.title>'
+options: {columns: 3, after-action: close}
+body:
+  item: {type: item, item-ref: '{item}', description: '<lang:ui-dialogs.pshop-create.item-desc>'}
+  description: '<lang:ui-dialogs.pshop-create.desc>'
+inputs:
+  price: {type: number-field, format: money, scale: '{scales}', scale-input: currency, label: '<lang:ui-dialogs.pshop-create.price>', initial: '{price}', max-length: 32}
+  mode:
+    type: single-option
+    label: '<lang:ui-dialogs.pshop-create.mode>'
+    initial: SELL
+    options:
+      SELL: '<lang:ui-dialogs.pshop-create.mode-sell>'
+      BUY: '<lang:ui-dialogs.pshop-create.mode-buy>'
+  currency: {type: single-option, source: 'shop:currencies', label: '<lang:ui-dialogs.pshop-create.currency>'}
+buttons:
+  lower: {label: '<lang:ui-dialogs.pshop-create.m90>', validate: false, actions: ['call: shop:submit m90']}
+  equal: {label: '<lang:ui-dialogs.pshop-create.m100>', validate: false, actions: ['call: shop:submit m100']}
+  higher: {label: '<lang:ui-dialogs.pshop-create.m110>', validate: false, actions: ['call: shop:submit m110']}
+  submit: {label: '<lang:ui-dialogs.pshop-create.submit>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.cancel-red>'}

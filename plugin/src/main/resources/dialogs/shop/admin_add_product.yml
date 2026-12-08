@@ -1,0 +1,42 @@
+title: '<lang:ui-dialogs.admin-add-product.title>'
+permission: aethershop.admin
+type: confirmation
+options:
+  after-action: close
+body:
+  item:
+    type: item
+    item-ref: '{source_item}'
+    description: '<lang:ui-dialogs.admin-add-product.item-desc>'
+  details: '{subtitle}'
+inputs:
+  prod-id:
+    label: '<lang:ui-dialogs.admin-add-product.prod-id>'
+    initial: '{product_id}'
+    required: true
+    max-length: 48
+    pattern: '[a-z0-9_-]+'
+  slot: {type: number-field, format: integer, min: 0, max: 44, initial: '{slot}', label: '<lang:ui-dialogs.admin-add-product.slot>'}
+  pricing-mode:
+    type: single-option
+    label: '<lang:ui-dialogs.admin-add-product.pricing-mode>'
+    initial: 'INLINE:EXPONENTIAL_AMM'
+    source: 'shop:pricing-modes'
+    options:
+      'INLINE:EXPONENTIAL_AMM': '<lang:ui-dialogs.admin-add-product.mode-exp>'
+      'INLINE:LOGISTIC_SIGMOID': '<lang:ui-dialogs.admin-add-product.mode-sig>'
+      'INLINE:HYPERBOLIC': '<lang:ui-dialogs.admin-add-product.mode-hyp>'
+      'INLINE:PLAYER_SCALED': '<lang:ui-dialogs.admin-add-product.mode-ps>'
+      'INLINE:FLAT': '<lang:ui-dialogs.admin-add-product.mode-flat>'
+  base: {type: number-field, format: decimal, min: 0.01, initial: '100.0', label: '<lang:ui-dialogs.admin-add-product.base>'}
+  min: {type: number-field, format: decimal, min: 0.01, initial: '20.0', label: '<lang:ui-dialogs.admin-add-product.min>'}
+  max: {type: number-field, format: decimal, min: 0.01, initial: '500.0', label: '<lang:ui-dialogs.admin-add-product.max>'}
+  median: {type: number-field, format: decimal, min: 1, initial: '2000', label: '<lang:ui-dialogs.admin-add-product.median>'}
+  spread: {type: number-field, format: decimal, min: 0, max: 0.85, initial: '0.22', label: '<lang:ui-dialogs.admin-add-product.spread>'}
+  can-buy: {type: boolean, initial: true, label: '<lang:ui-dialogs.admin-add-product.can-buy>'}
+  can-sell: {type: boolean, initial: true, label: '<lang:ui-dialogs.admin-add-product.can-sell>'}
+"yes":
+  label: '<lang:ui-dialogs.admin-add-product.confirm>'
+  actions: ['call: shop:submit']
+"no":
+  label: '<lang:ui-dialogs.common.cancel-red>'

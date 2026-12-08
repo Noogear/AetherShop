@@ -1,0 +1,19 @@
+title: '<lang:ui-dialogs.bid.title>'
+options: {columns: 2, after-action: close}
+body:
+  item: {type: item, item-ref: '{item}'}
+  description: '<lang:ui-dialogs.bid.desc>'
+inputs:
+  bid: {type: number-field, format: money, scale: '{scale}', min: '{minimum}', initial: '{initial}', label: '<lang:ui-dialogs.bid.amount>'}
+buttons:
+  minimum:
+    label: '<lang:ui-dialogs.bid.minimum>'
+    validate: false
+    actions: ['call: shop:submit min']
+  buyout:
+    condition: '{has_buyout} == true'
+    label: '<lang:ui-dialogs.bid.buyout>'
+    validate: false
+    actions: ['call: shop:submit buyout']
+  submit: {label: '<lang:ui-dialogs.bid.submit>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.back>', actions: ['call: shop:cancel']}

@@ -11,9 +11,10 @@ import com.aether.hologram.TextHologram;
 import com.aether.packet.PacketInteractionRouter;
 import com.aether.packet.PaperChunkVisibilityBridge;
 import com.aether.shop.plugin.config.ShopMessages;
-import com.aether.text.AetherText;
+import com.aether.text.TagArgs;
 import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -146,25 +147,19 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
 
     private Component formatText(PlayerShopService.PlayerShop shop) {
         boolean selling = shop.tradeMode() == PlayerShopService.MODE_SELLING;
-        String modeTag = selling
-                ? messages.raw("hologram.mode-sell", "<#34d399><bold>出售</bold>")
-                : messages.raw("hologram.mode-buy", "<#fbbf24><bold>收购</bold>");
-        String itemName = resolveItemName(shop.prototype());
-        String priceStr = formatCurrency(shop.currencyKey(), shop.unitPriceMinor());
-        String outOfStock = messages.raw("hologram.out-of-stock", "<red>缺货");
-        String stockStr = selling
-                ? (shop.cachedStock() > 0 ? "<green>" + shop.cachedStock() : outOfStock)
-                : "<aqua>" + shop.cachedStock();
-        String ownerName = resolveOwnerName(shop.ownerUuid());
-        String tpl = messages.raw("hologram.shop-lines",
-                "{mode_tag} <white>{item}</white>\n<gold>{price}</gold> <gray>/ 个  <dark_gray>|  <gray>库存: {stock}\n<dark_gray>店主: <gray>{owner}  <dark_gray>[左键速购 · 右键选量]");
-        String rendered = tpl
-                .replace("{mode_tag}", modeTag)
-                .replace("{item}", escape(itemName))
-                .replace("{price}", priceStr)
-                .replace("{stock}", stockStr)
-                .replace("{owner}", escape(ownerName));
-        return AetherText.render(rendered);
+        Component modeTag = messages.render(selling ? "hologram.mode-sell" : "hologram.mode-buy");
+        Component stockComp = selling
+                ? (shop.cachedStock() > 0
+                        ? Component.text(shop.cachedStock(), NamedTextColor.GREEN)
+                        : messages.render("hologram.out-of-stock"))
+                : Component.text(shop.cachedStock(), NamedTextColor.AQUA);
+        return messages.render("hologram.shop-lines", TagArgs.of(
+                "mode_tag", modeTag,
+                "item", resolveItemName(shop.prototype()),
+                "price", formatCurrency(shop.currencyKey(), shop.unitPriceMinor()),
+                "stock", stockComp,
+                "owner", resolveOwnerName(shop.ownerUuid())
+        ));
     }
 
     private String formatCurrency(String currencyKey, long minor) {
@@ -191,10 +186,6 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
         OfflinePlayer op = Bukkit.getOfflinePlayer(ownerUuid);
         String name = op.getName();
         return name != null && !name.isBlank() ? name : ownerUuid.toString().substring(0, 8);
-    }
-
-    private static String escape(String s) {
-        return s.replace("<", "\\<");
     }
 
     @Override

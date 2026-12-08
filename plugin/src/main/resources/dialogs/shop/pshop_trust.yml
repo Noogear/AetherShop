@@ -1,0 +1,10 @@
+title: '<lang:ui-dialogs.pshop-trust.title>'
+options: {columns: 1, after-action: close}
+body:
+  members: '<lang:ui-dialogs.pshop-trust.members>'
+inputs:
+  target: {label: '<lang:ui-dialogs.pshop-trust.target>', max-length: 32, required: true, trim: true}
+buttons:
+  remove: {label: '<lang:ui-dialogs.pshop-trust.remove>', actions: ['call: shop:submit remove']}
+  submit: {label: '<lang:ui-dialogs.pshop-trust.submit>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.back>', actions: ['call: shop:cancel']}

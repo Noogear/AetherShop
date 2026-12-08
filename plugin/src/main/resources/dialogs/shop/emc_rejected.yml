@@ -1,0 +1,13 @@
+title: '<lang:ui-dialogs.emc-rejected.title>'
+permission: aethershop.admin
+options: {after-action: close}
+body:
+  item: {type: item, item-ref: '{item}'}
+  details: '{details}'
+buttons:
+  missing:
+    source: 'shop:quick-buttons'
+    label: '<lang:ui-dialogs.emc-rejected.add-missing>'
+    actions: ['call: shop:submit {row.id}']
+  submit: {label: '<lang:ui-dialogs.emc-rejected.full-tree>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.close>'}

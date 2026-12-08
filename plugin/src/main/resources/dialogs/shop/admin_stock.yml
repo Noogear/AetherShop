@@ -1,0 +1,11 @@
+title: '<lang:ui-dialogs.admin-stock.title>'
+permission: aethershop.admin
+options: {columns: 1, after-action: close}
+body:
+  details: '<lang:ui-dialogs.admin-stock.details>'
+inputs:
+  stock: {type: number-field, format: decimal, label: '<lang:ui-dialogs.admin-stock.stock>', initial: '{stock}', min: 1}
+buttons:
+  reset: {label: '<lang:ui-dialogs.admin-stock.reset>', validate: false, actions: ['call: shop:submit reset']}
+  submit: {label: '<lang:ui-dialogs.admin-stock.submit>', actions: ['call: shop:submit submit']}
+exit: {label: '<lang:ui-dialogs.common.cancel>'}
