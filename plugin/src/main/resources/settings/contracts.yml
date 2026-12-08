@@ -1,0 +1,20 @@
+# 骨架 3：全服限时高价收购令（每 4 小时自动按稀缺权重抽取）
+contracts:
+  rotation-schedule: "cron:0 0 0/4 * * ?"
+  active-count: 2
+  candidates:
+    - pool: mineral_diamond
+      item: { material: DIAMOND }
+      bonus-multiplier: 1.45
+      server-quota: 5000
+      player-quota: 512
+      extra-reward: { currency: stardust, per-unit: 0.5 }
+      weight-formula: "max(1, 20 * (median / max(1, stock)))"
+
+    - pool: bulk_cobble
+      item: { material: COBBLESTONE }
+      bonus-multiplier: 1.35
+      server-quota: 50000
+      player-quota: 8192
+      extra-reward: { currency: stardust, per-unit: 0.02 }
+      weight-formula: "max(1, 15 * (median / max(1, stock)))"

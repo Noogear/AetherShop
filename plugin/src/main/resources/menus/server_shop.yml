@@ -1,0 +1,98 @@
+# 官服动态商店标准模板（支持实时 3-tick 防抖价格刷新、条件 lore-hints、24h 走势条与管理员编辑快捷入口）
+title: '<lang:ui-menus.server-shop.title>'
+options:
+  min-click-delay: 80
+layout:
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - 'R#<E#T#B>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    source: 'shop:products'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '<lang:ui-menus.server-shop.entry-lore>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+  'X':
+    display:
+      material: AIR
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'call: open-hub'
+  'E':
+    icons:
+      - condition: '{is_admin} == true'
+        display:
+          material: ANVIL
+          glow: true
+          name: '<lang:ui-menus.server-shop.admin-edit-btn>'
+          lore:
+            - '<lang:ui-menus.server-shop.admin-edit-lore>'
+        actions:
+          all:
+            - 'call: open-admin-shop'
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  'T':
+    display:
+      material: COMPASS
+      name: '<lang:ui-menus.server-shop.tips-name>'
+      lore:
+        - '<lang:ui-menus.server-shop.tips-lore>'
+  'B':
+    display:
+      material: HOPPER
+      name: '<lang:ui-menus.hub.basket-name>'
+    actions:
+      all:
+        - 'call: open-basket'
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

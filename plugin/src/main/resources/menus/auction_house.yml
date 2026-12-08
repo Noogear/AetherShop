@@ -1,0 +1,112 @@
+# 全服拍卖行（一口价 BIN / 防狙击竞拍 BID / GUI 一键上架 / 潜影盒与收纳袋只读预览）
+title: '<lang:ui-menus.auction.title>'
+options:
+  min-click-delay: 100
+layout:
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - 'R<NSFOM#>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    source: 'shop:auctions'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '<lang:ui-menus.auction.entry-lore>'
+    actions:
+      left:
+        - 'call: auction-click LEFT'
+      right:
+        - 'call: auction-click RIGHT'
+  'X':
+    display:
+      material: GOLD_INGOT
+      name: '<lang:ui-menus.auction.empty-name>'
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'call: open-hub'
+  'N':
+    display:
+      material: EMERALD
+      glow: true
+      name: '<lang:ui-menus.auction.create-name>'
+      lore:
+        - '<lang:ui-menus.auction.create-lore>'
+    actions:
+      all:
+        - 'call: auction-create-dialog'
+  'S':
+    display:
+      material: NAME_TAG
+      name: '<lang:ui-menus.common.search-name>'
+      lore:
+        - '<lang:ui-menus.common.search-lore>'
+    actions:
+      all:
+        - 'call: filter-search auction'
+  'F':
+    display:
+      material: COMPARATOR
+      name: '<lang:ui-menus.common.filter-name>'
+      lore:
+        - '<lang:ui-menus.common.filter-lore>'
+    actions:
+      all:
+        - 'call: filter-cat auction'
+  'O':
+    display:
+      material: HOPPER
+      name: '<lang:ui-menus.common.sort-name>'
+      lore:
+        - '<lang:ui-menus.common.sort-lore>'
+    actions:
+      all:
+        - 'call: filter-sort auction'
+  'M':
+    display:
+      material: PLAYER_HEAD
+      name: '<lang:ui-menus.auction.mine-name>'
+      lore:
+        - '<lang:ui-menus.auction.mine-lore>'
+    actions:
+      all:
+        - 'call: filter-mine auction'
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

@@ -1,0 +1,28 @@
+# 潜影盒 / 收纳袋（Bundle）只读内容预览界面
+title: '<lang:ui-menus.preview.title>'
+options:
+  min-click-delay: 100
+layout:
+  - '.........'
+  - '.........'
+  - '.........'
+  - '####R####'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    source: 'shop:preview_contents'
+    empty-icon: 'X'
+  'X':
+    display:
+      material: AIR
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'back'

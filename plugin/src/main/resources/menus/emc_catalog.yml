@@ -1,0 +1,381 @@
+title: "<lang:ui-menus.emc.title>"
+options:
+  default-layout: atoms
+  min-click-delay: 80
+layout:
+  atoms:
+    - '1234567S#'
+    - 'aaaaaaaaa'
+    - 'aaaaaaaaa'
+    - 'aaaaaaaaa'
+    - 'aaaaaaaaa'
+    - 'R<#####B>'
+  building:
+    - '1234567S#'
+    - 'bbbbbbbbb'
+    - 'bbbbbbbbb'
+    - 'bbbbbbbbb'
+    - 'bbbbbbbbb'
+    - 'R<#####B>'
+  redstone:
+    - '1234567S#'
+    - 'ccccccccc'
+    - 'ccccccccc'
+    - 'ccccccccc'
+    - 'ccccccccc'
+    - 'R<#####B>'
+  tools:
+    - '1234567S#'
+    - 'ddddddddd'
+    - 'ddddddddd'
+    - 'ddddddddd'
+    - 'ddddddddd'
+    - 'R<#####B>'
+  food:
+    - '1234567S#'
+    - 'eeeeeeeee'
+    - 'eeeeeeeee'
+    - 'eeeeeeeee'
+    - 'eeeeeeeee'
+    - 'R<#####B>'
+  decor:
+    - '1234567S#'
+    - 'fffffffff'
+    - 'fffffffff'
+    - 'fffffffff'
+    - 'fffffffff'
+    - 'R<#####B>'
+  custom:
+    - '1234567S#'
+    - 'ggggggggg'
+    - 'ggggggggg'
+    - 'ggggggggg'
+    - 'ggggggggg'
+    - 'R<#####B>'
+  search:
+    - '1234567S#'
+    - 'hhhhhhhhh'
+    - 'hhhhhhhhh'
+    - 'hhhhhhhhh'
+    - 'hhhhhhhhh'
+    - 'R<#####B>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      hide-tooltip: true
+  '1':
+    icons:
+      - condition: '{tab} == atoms'
+        display:
+          material: RAW_IRON
+          glow: true
+          name: '<lang:ui-menus.emc.atoms>'
+    display:
+      material: RAW_IRON
+      name: '<lang:ui-menus.emc.atoms>'
+    actions:
+      all:
+        - 'tab: atoms'
+  '2':
+    icons:
+      - condition: '{tab} == building'
+        display:
+          material: BRICKS
+          glow: true
+          name: '<lang:ui-menus.emc.building>'
+    display:
+      material: BRICKS
+      name: '<lang:ui-menus.emc.building>'
+    actions:
+      all:
+        - 'tab: building'
+  '3':
+    icons:
+      - condition: '{tab} == redstone'
+        display:
+          material: REDSTONE
+          glow: true
+          name: '<lang:ui-menus.emc.redstone>'
+    display:
+      material: REDSTONE
+      name: '<lang:ui-menus.emc.redstone>'
+    actions:
+      all:
+        - 'tab: redstone'
+  '4':
+    icons:
+      - condition: '{tab} == tools'
+        display:
+          material: IRON_PICKAXE
+          glow: true
+          name: '<lang:ui-menus.emc.tools>'
+    display:
+      material: IRON_PICKAXE
+      name: '<lang:ui-menus.emc.tools>'
+    actions:
+      all:
+        - 'tab: tools'
+  '5':
+    icons:
+      - condition: '{tab} == food'
+        display:
+          material: BREAD
+          glow: true
+          name: '<lang:ui-menus.emc.food>'
+    display:
+      material: BREAD
+      name: '<lang:ui-menus.emc.food>'
+    actions:
+      all:
+        - 'tab: food'
+  '6':
+    icons:
+      - condition: '{tab} == decor'
+        display:
+          material: LANTERN
+          glow: true
+          name: '<lang:ui-menus.emc.decor>'
+    display:
+      material: LANTERN
+      name: '<lang:ui-menus.emc.decor>'
+    actions:
+      all:
+        - 'tab: decor'
+  '7':
+    icons:
+      - condition: '{tab} == custom'
+        display:
+          material: AMETHYST_SHARD
+          glow: true
+          name: '<lang:ui-menus.emc.custom>'
+    display:
+      material: AMETHYST_SHARD
+      name: '<lang:ui-menus.emc.custom>'
+    actions:
+      all:
+        - 'tab: custom'
+  'S':
+    icons:
+      - condition: '{tab} == search'
+        display:
+          material: COMPASS
+          glow: true
+          name: '<lang:ui-menus.emc.search>'
+    display:
+      material: COMPASS
+      name: '<lang:ui-menus.emc.search>'
+    actions:
+      all:
+        - 'call: emc-search'
+  'a':
+    source: 'emc:atoms'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '{product_lore}'
+        - '<lang:ui-menus.emc.controls>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+      drop:
+        - 'call: product-click DROP'
+      middle:
+        - 'call: product-click MIDDLE'
+  'b':
+    source: 'emc:building'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '{product_lore}'
+        - '<lang:ui-menus.emc.controls>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+      drop:
+        - 'call: product-click DROP'
+      middle:
+        - 'call: product-click MIDDLE'
+  'c':
+    source: 'emc:redstone'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '{product_lore}'
+        - '<lang:ui-menus.emc.controls>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+      drop:
+        - 'call: product-click DROP'
+      middle:
+        - 'call: product-click MIDDLE'
+  'd':
+    source: 'emc:tools'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '{product_lore}'
+        - '<lang:ui-menus.emc.controls>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+      drop:
+        - 'call: product-click DROP'
+      middle:
+        - 'call: product-click MIDDLE'
+  'e':
+    source: 'emc:food'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '{product_lore}'
+        - '<lang:ui-menus.emc.controls>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+      drop:
+        - 'call: product-click DROP'
+      middle:
+        - 'call: product-click MIDDLE'
+  'f':
+    source: 'emc:decor'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '{product_lore}'
+        - '<lang:ui-menus.emc.controls>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+      drop:
+        - 'call: product-click DROP'
+      middle:
+        - 'call: product-click MIDDLE'
+  'g':
+    source: 'emc:custom'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '{product_lore}'
+        - '<lang:ui-menus.emc.controls>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+      drop:
+        - 'call: product-click DROP'
+      middle:
+        - 'call: product-click MIDDLE'
+  'h':
+    source: 'emc:search'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '{product_lore}'
+        - '<lang:ui-menus.emc.controls>'
+    actions:
+      left:
+        - 'call: product-click LEFT'
+      shift-left:
+        - 'call: product-click SHIFT_LEFT'
+      right:
+        - 'call: product-click RIGHT'
+      shift-right:
+        - 'call: product-click SHIFT_RIGHT'
+      drop:
+        - 'call: product-click DROP'
+      middle:
+        - 'call: product-click MIDDLE'
+  'X':
+    display:
+      material: AIR
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'call: open-hub'
+  'B':
+    display:
+      material: HOPPER
+      name: '<lang:ui-menus.hub.basket-name>'
+    actions:
+      all:
+        - 'call: open-basket'
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

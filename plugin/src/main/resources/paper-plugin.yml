@@ -1,0 +1,59 @@
+name: AetherShop
+version: '${version}'
+main: com.aether.shop.plugin.AetherShopPlugin
+api-version: '26.3'
+folia-supported: true
+authors:
+  - Aether
+description: 面向 Paper 26.3 / Java 25 的单方块动态经济基底与四位一体现代商店套件（官服动态商店、单品极速箱子店、拍卖行、求购订单簿）
+dependencies:
+  server:
+    AetherLib: {load: BEFORE, required: true, join-classpath: true}
+    AetherEconomy: {load: BEFORE, required: true, join-classpath: false}
+    AetherSky: {load: BEFORE, required: false, join-classpath: true}
+    AetherChests: {load: BEFORE, required: false, join-classpath: true}
+    packetevents: {load: BEFORE, required: false, join-classpath: true}
+    PlaceholderAPI: {load: BEFORE, required: false, join-classpath: true}
+    Craftorithm: {load: BEFORE, required: false, join-classpath: true}
+    CraftEngine: {load: BEFORE, required: false, join-classpath: true}
+    ItemsAdder: {load: BEFORE, required: false, join-classpath: true}
+    Nexo: {load: BEFORE, required: false, join-classpath: true}
+    Oraxen: {load: BEFORE, required: false, join-classpath: true}
+permissions:
+  aethershop.use:
+    default: true
+    description: 使用官服商店、出售篮、拍卖行、求购单与托管邮箱
+  aethershop.sell:
+    default: true
+    description: 使用 /sell 与投入式出售篮
+  aethershop.pshop.use:
+    default: true
+    description: 浏览与交易玩家箱子商店
+  aethershop.pshop.create:
+    default: true
+    description: 创建玩家单品箱子商店
+  aethershop.ah.use:
+    default: true
+    description: 浏览、购买、竞拍与上架拍卖行物品
+  aethershop.order.use:
+    default: true
+    description: 浏览、发布与交付玩家求购单
+  aethershop.admin:
+    default: op
+    description: AetherShop 完整管理权限
+    children:
+      aethershop.admin.reload: true
+      aethershop.admin.editor: true
+      aethershop.admin.metrics: true
+      aethershop.admin.simulate: true
+      aethershop.pshop.bypass: true
+  aethershop.admin.reload:
+    default: op
+  aethershop.admin.editor:
+    default: op
+  aethershop.admin.metrics:
+    default: op
+  aethershop.admin.simulate:
+    default: op
+  aethershop.pshop.bypass:
+    default: op

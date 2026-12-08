@@ -1,0 +1,91 @@
+# 玩家箱子商店全服比价与安全传送目录
+title: '<lang:ui-menus.pshop.title>'
+options:
+  min-click-delay: 100
+layout:
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - 'R<#SFO##>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    source: 'shop:pshops'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '<lang:ui-menus.pshop.entry-lore>'
+    actions:
+      all:
+        - 'call: pshop-tp'
+  'X':
+    display:
+      material: CHEST
+      name: '<lang:ui-menus.pshop.empty-name>'
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'call: open-hub'
+  'S':
+    display:
+      material: NAME_TAG
+      name: '<lang:ui-menus.common.search-name>'
+      lore:
+        - '<lang:ui-menus.common.search-lore>'
+    actions:
+      all:
+        - 'call: filter-search pshop'
+  'F':
+    display:
+      material: COMPARATOR
+      name: '<lang:ui-menus.common.filter-name>'
+      lore:
+        - '<lang:ui-menus.common.filter-lore>'
+    actions:
+      all:
+        - 'call: filter-cat pshop'
+  'O':
+    display:
+      material: HOPPER
+      name: '<lang:ui-menus.common.sort-name>'
+      lore:
+        - '<lang:ui-menus.common.sort-lore>'
+    actions:
+      all:
+        - 'call: filter-sort pshop'
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

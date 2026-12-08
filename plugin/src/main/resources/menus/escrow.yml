@@ -1,0 +1,74 @@
+# 待领托管邮箱（拍卖中标/流拍、求购交付、岛屿清算、满包溢出）
+title: '<lang:ui-menus.escrow.title>'
+options:
+  min-click-delay: 100
+layout:
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - 'R<##C###>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    source: 'shop:escrow'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '<lang:ui-menus.escrow.entry-lore>'
+    actions:
+      all:
+        - 'call: escrow-claim-one'
+  'X':
+    display:
+      material: BARREL
+      name: '<lang:ui-menus.escrow.empty-name>'
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'call: open-hub'
+  'C':
+    display:
+      material: EMERALD
+      glow: true
+      name: '<lang:ui-menus.escrow.claim-all-name>'
+      lore:
+        - '<lang:ui-menus.escrow.claim-all-lore>'
+    actions:
+      all:
+        - 'call: escrow-claim-all'
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

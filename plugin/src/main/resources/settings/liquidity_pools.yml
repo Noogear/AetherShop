@@ -1,0 +1,24 @@
+# 骨架 1A：动态流动性池定义（共享池 + 非对称均值回归 + 24h 活跃人数 EMA 弹性）
+pools:
+  mineral_diamond:
+    currency: coins
+    curve: EXPONENTIAL_AMM
+    base-value: 120.0
+    min-value: 25.0
+    max-value: 600.0
+    median: 2000
+    elasticity-k: 0.85
+    spread-rate: 0.22
+    adaptive-players: { enabled: true, ref-players: 30, exponent: 0.75, min-mult: 0.3, max-mult: 4.0 }
+    mean-reversion: { surplus-half-life: 12h, deficit-half-life: 2h }
+
+  bulk_cobble:
+    currency: coins
+    curve: LOGISTIC_SIGMOID
+    min-value: 0.20
+    max-value: 4.00
+    median: 25000
+    elasticity-k: 1.0
+    spread-rate: 0.25
+    adaptive-players: { enabled: true, ref-players: 30, exponent: 0.75, min-mult: 0.3, max-mult: 4.0 }
+    mean-reversion: { surplus-half-life: 24h, deficit-half-life: 3h }

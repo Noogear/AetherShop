@@ -1,0 +1,101 @@
+# 全服玩家求购订单簿（托管担保 / GUI 一键发布求购 / 最高单价撮合）
+title: '<lang:ui-menus.buyorder.title>'
+options:
+  min-click-delay: 100
+layout:
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - '.........'
+  - 'R<NS#OM#>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    source: 'shop:buyorders'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '<lang:ui-menus.buyorder.entry-lore>'
+    actions:
+      all:
+        - 'call: buyorder-click'
+  'X':
+    display:
+      material: WRITABLE_BOOK
+      name: '<lang:ui-menus.buyorder.empty-name>'
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'call: open-hub'
+  'N':
+    display:
+      material: EMERALD
+      glow: true
+      name: '<lang:ui-menus.buyorder.create-name>'
+      lore:
+        - '<lang:ui-menus.buyorder.create-lore>'
+    actions:
+      all:
+        - 'call: buyorder-create-dialog'
+  'S':
+    display:
+      material: NAME_TAG
+      name: '<lang:ui-menus.common.search-name>'
+      lore:
+        - '<lang:ui-menus.common.search-lore>'
+    actions:
+      all:
+        - 'call: filter-search buyorder'
+  'O':
+    display:
+      material: HOPPER
+      name: '<lang:ui-menus.common.sort-name>'
+      lore:
+        - '<lang:ui-menus.common.sort-lore>'
+    actions:
+      all:
+        - 'call: filter-sort buyorder'
+  'M':
+    display:
+      material: PLAYER_HEAD
+      name: '<lang:ui-menus.buyorder.mine-name>'
+      lore:
+        - '<lang:ui-menus.buyorder.mine-lore>'
+    actions:
+      all:
+        - 'call: filter-mine buyorder'
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: GRAY_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

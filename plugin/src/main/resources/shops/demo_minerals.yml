@@ -1,0 +1,86 @@
+# 骨架 1C：官服动态矿产交易中心（自动配方衍生 + 单品内联曲线 + 阶段条件 + 失败动作）
+shop-id: demo_minerals
+title: "<gradient:#38bdf8:#818cf8>动态矿产交易中心</gradient>"
+rows: 6
+icon: DIAMOND_PICKAXE
+sort-order: 10
+description:
+  - "<gray>单方块核心矿产动态做市交易所"
+  - "<dark_gray>· 演示原子流动性池与自动配方衍生"
+products:
+  diamond:
+    slot: 11
+    item: { material: DIAMOND }
+    liquidity-pool: mineral_diamond
+    can-buy: true
+    can-sell: true
+    buy-costs:
+      mode: ALL
+      entries:
+        - { currency: coins, amount: "{pool.buy_quote}" }
+    sell-rewards:
+      mode: ALL
+      entries:
+        - { use: templates/progressive_sell }
+    conditions:
+      buy: ["oneblock_phase_order >= 1"]
+    fail-actions:
+      CONDITION_FAILED:
+        - "tell:<red>需先推进单方块至 <yellow>地下阶段</yellow> 才可向官服购买钻石！"
+        - "sound:ENTITY_VILLAGER_NO"
+
+  emerald:
+    slot: 13
+    item: { material: EMERALD }
+    pricing:
+      currency: coins
+      curve: PLAYER_SCALED
+      delegate-curve: EXPONENTIAL_AMM
+      base-value: 95.0
+      min-value: 20.0
+      max-value: 450.0
+      median: 1500
+      elasticity-k: 0.90
+      spread-rate: 0.24
+      player-scale: { ref-players: 30, exponent: 0.5, min-mult: 0.5, max-mult: 2.5, scale-price: false }
+      channel-policies:
+        MINION_AUTO: { extra-tax: 0.20, stock-impact: 1.60 }
+    can-buy: true
+    can-sell: true
+    buy-costs:
+      mode: ALL
+      entries:
+        - { currency: coins, amount: "{pool.buy_quote}" }
+    sell-rewards:
+      mode: ALL
+      entries:
+        - { use: templates/progressive_sell }
+
+  cobblestone:
+    slot: 14
+    item: { material: COBBLESTONE }
+    liquidity-pool: bulk_cobble
+    can-buy: true
+    can-sell: true
+    buy-costs:
+      mode: ALL
+      entries:
+        - { currency: coins, amount: "{pool.buy_quote}" }
+    sell-rewards:
+      mode: ALL
+      entries:
+        - { use: templates/progressive_sell }
+
+  oak_log:
+    slot: 15
+    item: { material: OAK_LOG }
+    pricing: { currency: coins, curve: EXPONENTIAL_AMM, base-value: 8, min-value: 2, max-value: 40, median: 2000 }
+    can-buy: true
+    can-sell: true
+
+  iron_ingot:
+    slot: 16
+    item: { material: IRON_INGOT }
+    pricing: { currency: coins, curve: EXPONENTIAL_AMM, base-value: 18, min-value: 4, max-value: 90, median: 2000 }
+    can-buy: true
+    can-sell: true

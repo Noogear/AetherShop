@@ -1,0 +1,189 @@
+# ==============================================================================
+# AetherShop 简体中文语言配置（全部界面、提示、全息与悬浮价模板均可自由热重载修改）
+# ==============================================================================
+messages-version: 2
+
+prefix: "<gradient:#38bdf8:#34d399><bold>AetherShop</bold></gradient> <dark_gray>»</dark_gray> "
+
+common:
+  no-permission: "<red>你没有权限执行此操作。"
+  player-only: "<red>该指令仅限玩家在游戏内执行。"
+  reloaded: "<green>✔ AetherShop 配置、语言文件、声明式菜单与动态流动性池已全部热重载！"
+  invalid-number: "<red>无效数值: <white>{input}</white>"
+
+shop:
+  not-found: "<red>找不到商店: <white>{shop}</white>"
+  no-permission: "<red>你没有进入商店 <white>{shop}</white> <red>的权限。"
+  buy-success: "<green>✔ 购买成功！<white>x{qty} <gray>| 支付 <gold>{price}</gold>{overflow}"
+  sell-success: "<gold>✔ 出售成功！<white>x{qty} <gray>| 实得 <gold>{price}</gold>"
+  trade-failed: "<red>✖ 交易失败: <gray>{code} ({reason})"
+  overflow-escrow: " <yellow>(背包已满，{count} 件已存入 /escrow)"
+  click-search-buy: "<aqua>✦ [左键定位最低买价] 已为你打开商店 <white>{shop}</white>"
+  click-search-sell: "<gold>✦ [右键定位最高回收] 已为你打开商店 <white>{shop}</white>"
+  click-search-pshop: "<aqua>✦ 官服未收录该物品，已为你打开玩家箱子商店比价！"
+  quick-sell-empty: "<yellow>背包中没有可出售的物品。"
+  quick-sell-done: "<green>✔ 快捷出售完成！共 <white>{count} <green>件，实得 {payout}{bo_note}"
+  quick-sell-bo-note: " <aqua>(含 {bo_count} 件高价求购单优先成交)"
+
+basket:
+  title: "<gradient:#fbbf24:#34d399><bold>出售回收篮</bold></gradient> <dark_gray>(拖入物品实时估价)"
+  empty: "<yellow>回收篮中没有可出售的物品。"
+  nothing-sold: "<red>没有物品成功出售，已全部退回背包或 /escrow。"
+  settled: "<green>✔ 回收篮结算完成！共出售 <white>{count} <green>件，实得 {payout}{bo_note}"
+
+hologram:
+  shop-lines: |-
+    {mode_tag} <white>{item}</white>
+    <gold>{price}</gold> <gray>/ 个  <dark_gray>|  <gray>库存: {stock}
+    <dark_gray>店主: <gray>{owner}  <dark_gray>[左键速购 · 右键选量]
+  mode-sell: "<#34d399><bold>出售</bold>"
+  mode-buy: "<#fbbf24><bold>收购</bold>"
+  out-of-stock: "<red>缺货"
+
+overlay:
+  worth-line: "<!italic><dark_gray>▸ <gray>回收参考: <gold>{unit}</gold> <dark_gray>(整组 <yellow>{stack}</yellow><dark_gray>){badges}"
+  badge-buyorder: " <#fbbf24>[求购高价]"
+  badge-contract: " <#f87171>[需求加成]"
+
+notify:
+  pshop-digest: "<aqua>[箱子商店汇总] <gray>刚刚成交 <white>{trades}</white> 笔 (<white>{items}</white> 件) | 净变动: {net}"
+  auction-sold: "<gold>[拍卖行成交] <green>你的拍品已售出！实得 <gold>{payout}</gold> <dark_gray>(已入账)"
+  auction-won: "<gold>[拍卖行中标] <green>恭喜竞拍成功！请使用 <white>/escrow</white> 领取拍品。"
+  auction-outbid: "<yellow>[拍卖行被超价] <gray>有人对你的竞拍给出了更高报价，冻结资金 <gold>{refund}</gold> 已瞬间原路退还！"
+  auction-expired: "<yellow>[拍卖行流拍] <gray>你的拍品已到期流拍，物品已安全退回至 <white>/escrow</white>。"
+  buyorder-filled: "<aqua>[求购单成交] <green>有人向你的求购单交付了 <white>x{qty}</white> 件物品，请通过 <white>/escrow</white> 领取！"
+
+promo:
+  applied: "<light_purple>✦ 已为市场池 <aqua>{pool}</aqua> 开启 <gold>-{pct}%</gold> 限时促销（卖价已同步抗套利钳制）！"
+  cleared: "<gray>已关闭市场池 <aqua>{pool}</aqua> 的限时促销。"
+  pool-not-found: "<red>找不到市场池: <white>{pool}</white>"
+
+admin:
+  edit-on: "<light_purple>✔ 已开启管理员编辑模式！打开任意 /shop 点击商品可调参，或使用 /ashop admin 打开完整上下架工作台。"
+  edit-off: "<gray>已关闭管理员编辑模式。"
+  product-added: "<green>✔ 已成功上架商品 <white>{id}</white> 至商店 <aqua>{shop}</aqua> (槽位 #{slot}) 并热重载！"
+  product-removed: "<yellow>✔ 已从商店 <aqua>{shop}</aqua> 下架商品 <white>{id}</white> 并热重载。"
+  product-moved: "<green>✔ 已将商品 <white>{id}</white> 移动至槽位 <gold>#{slot}</gold> 并热重载。"
+  shop-created: "<green>✔ 已新建商店 <aqua>{shop}</aqua> 并热重载！"
+  shop-deleted: "<yellow>✔ 已删除商店 <aqua>{shop}</aqua> 并热重载。"
+  pool-stock-updated: "<green>✔ 已将市场池 <aqua>{pool}</aqua> 的实时库存调整为 <gold>{stock}</gold>。"
+
+ui-menus:
+  common:
+    prev-page: "<aqua>« 上一页 <dark_gray>({page.current}/{page.total})"
+    next-page: "<aqua>下一页 » <dark_gray>({page.current}/{page.total})"
+    back-hub: "<gray>« 返回交易中心"
+    close: "<red>关闭界面"
+    search-name: "<yellow><bold>关键词搜索</bold>"
+    search-lore: "<gray>当前搜索: <white>{search_label}\n<dark_gray>▸ 点击打开原生 Dialog 输入关键词"
+    sort-name: "<green><bold>切换排序方式</bold>"
+    sort-lore: "<gray>当前排序: <white>{sort_label}\n<dark_gray>▸ 点击循环切换排序"
+    filter-name: "<aqua><bold>切换筛选条件</bold>"
+    filter-lore: "<gray>当前筛选: <white>{filter_label}\n<dark_gray>▸ 点击切换分类"
+  hub:
+    title: "<gradient:#38bdf8:#34d399><bold>AetherShop 经济交易中心</bold></gradient>"
+    shop-entry-name: "{shop_title}"
+    shop-entry-lore: "{shop_desc}\n<gray>商品数量: <white>{product_count}\n<gray>市场类型: {shop_type}\n\n<green>▶ 点击进入商店"
+    empty-name: "<gray>暂无已配置商店"
+    basket-name: "<gold><bold>出售回收篮 (/sell)</bold>"
+    basket-lore: "<gray>拖入物品实时估价与一键出售\n<aqua>· 自动优先高价撮合求购单\n<dark_gray>· 背包实时显示客户端回收价"
+    contracts-name: "<red><bold>单方块需求合约</bold>"
+    contracts-lore: "<gray>高价收购令 & 副货币加成\n<gray>当前活跃: <gold>{contracts_count}"
+    pshop-name: "<green><bold>玩家箱子商店比价</bold>"
+    pshop-lore: "<gray>全服箱子商店实时比价与安全传送\n<gray>当前营业: <white>{pshop_count}"
+    auction-name: "<yellow><bold>全服拍卖行 (AH)</bold>"
+    auction-lore: "<gray>一口价 & 防狙击竞拍 · 支持潜影盒/收纳袋预览\n<gray>当前拍品: <white>{auction_count}"
+    buyorders-name: "<aqua><bold>玩家求购订单簿</bold>"
+    buyorders-lore: "<gray>托管担保求购 · 价格优先自动撮合\n<gray>当前求购单: <white>{buyorder_count}"
+    escrow-name: "<light_purple><bold>托管待领邮箱 (/escrow)</bold>"
+    escrow-lore: "<gray>拍卖/求购/退还物品与资金\n<gray>待领条目: <gold><bold>{escrow_count}"
+    history-name: "<#38bdf8><bold>交易账单 & 24h 行情榜</bold>"
+    history-lore: "<gray>查看个人经济流水与全服 24h 价格走势条"
+    admin-name: "<light_purple><bold>管理员上下架与运营后台</bold>"
+    admin-lore: "<gray>商品一键上架/下架/挪槽/独立曲线\n<gray>动态池调参 · 限时促销 · 玩家市场监管"
+  server-shop:
+    title: "{shop_title}"
+    entry-lore: "{product_lore}"
+    empty-name: "<gray>该商店暂无上架商品"
+    tips-name: "<aqua><bold>快捷操作提示</bold>"
+    tips-lore: "<gray>· 左键背包物品: 定位最低买价\n<gray>· 右键背包物品: 定位最高回收\n<gray>· 左键买1 / Shift+左键选量\n<gray>· 右键卖1 / Shift+右键精确最大可卖"
+    admin-edit-btn: "<light_purple><bold>进入商品上下架工作台</bold>"
+    admin-edit-lore: "<gray>点击打开该商店专属上下架与排槽工作台"
+  contracts:
+    title: "<gradient:#f87171:#fbbf24><bold>单方块需求合约公告板</bold></gradient>"
+    entry-name: "<gold><bold>需求合约: {item_name}</bold>"
+    entry-lore: "<gray>关联市场池: <aqua>{pool_id}\n<gold>收购加成: <green>+{bonus_pct}%\n<gray>全服进度: <white>{filled} / {total}\n<gray>单人上限: <white>{player_quota}\n{extra_line}<gray>剩余时间: <yellow>{remaining}\n\n<green>▶ 点击打开回收篮提交物品"
+    empty-name: "<gray>当前暂无活跃需求合约"
+  pshop:
+    title: "<gradient:#34d399:#38bdf8><bold>玩家箱子商店 · 全服比价</bold></gradient>"
+    entry-lore: "{mode_badge} <gold>{price} <gray>/ 个\n{compare_line}<gray>当前库存: <white>{stock}\n<dark_gray>店主: {owner} | {world} ({x},{y},{z})\n<aqua>▶ 点击安全传送前往交易"
+    empty-name: "<gray>没有符合条件的箱子商店"
+  auction:
+    title: "<gradient:#fbbf24:#f97316><bold>全服拍卖行 (AuctionHouse)</bold></gradient>"
+    entry-lore: "{price_block}\n{premium_line}<gray>剩余时间: <white>{remaining}\n{action_hint}{preview_hint}"
+    empty-name: "<gray>当前没有符合条件的拍品"
+    create-name: "<green><bold>+ 上架手中物品拍卖</bold>"
+    create-lore: "<gray>点击通过原生 Dialog 设置起拍价/一口价与时长\n<dark_gray>无需敲命令，直接上架主手物品"
+    mine-name: "<gold><bold>切换: 我的拍品 / 全部拍品</bold>"
+    mine-lore: "<gray>当前视图: <white>{view_label}"
+  buyorder:
+    title: "<gradient:#38bdf8:#818cf8><bold>全服求购订单簿 (BuyOrders)</bold></gradient>"
+    entry-lore: "<aqua>收购单价: <gold>{price}\n<gray>剩余需求: <white>{remaining} / {total}\n<gray>担保资金池: <green>{escrow}\n{action_hint}"
+    empty-name: "<gray>当前没有符合条件的求购单"
+    create-name: "<green><bold>+ 发布新求购单</bold>"
+    create-lore: "<gray>手持目标样本物品点击此处\n<gray>通过原生 Dialog 设置收购单价与数量"
+    mine-name: "<gold><bold>切换: 我的订单 / 全服订单</bold>"
+    mine-lore: "<gray>当前视图: <white>{view_label}"
+  escrow:
+    title: "<gradient:#a78bfa:#38bdf8><bold>待领托管邮箱 (/escrow)</bold></gradient>"
+    entry-lore: "<gray>数量/金额: <gold>{amount_label}\n<dark_gray>来源: {source_tag}\n<green>▶ 点击领取"
+    empty-name: "<gray>你的托管邮箱已清空"
+    claim-all-name: "<green><bold>一键全部领取</bold>"
+    claim-all-lore: "<gray>当前待领条目: <white>{escrow_count}"
+  history:
+    title: "<gradient:#38bdf8:#a78bfa><bold>交易流水 & 24h 行情榜</bold></gradient>"
+    tab-history: "<aqua>个人交易账单"
+    tab-trends: "<gold>全服 24h 涨跌走势榜"
+    history-entry-name: "{channel_badge} <gold>{delta_str}"
+    history-entry-lore: "<gray>时间: <white>{time_str}\n<gray>余额变动后: <gold>{balance_after}\n<dark_gray>备注: {note}"
+    trend-entry-name: "<aqua><bold>{pool_id}</bold> {change_badge}"
+    trend-entry-lore: "<gray>当前买价: <green>{buy_price}  <dark_gray>|  <gray>回收价: <yellow>{sell_price}\n<gray>24h 走势: <aqua>{sparkline}\n<gray>当前库存: <white>{stock} / {median}\n{promo_line}"
+    empty-name: "<gray>暂无记录"
+  preview:
+    title: "<light_purple><bold>容器内容只读预览</bold>"
+    empty-name: "<gray>容器内无物品"
+  emc:
+    title: "<dark_aqua>动态合成总目录"
+    atoms: "<aqua>基础原子"
+    building: "<aqua>建筑方块"
+    redstone: "<aqua>红石机械"
+    tools: "<aqua>工具装备"
+    food: "<aqua>食物农产"
+    decor: "<aqua>装饰与杂项"
+    custom: "<aqua>自定义合成"
+    search: "<aqua>搜索"
+    controls: "<dark_gray>▸ <green>左键买1 <dark_gray>| <green>Shift+左买64 <dark_gray>| <yellow>右键卖1 <dark_gray>| <yellow>Shift+右全卖 <dark_gray>| <aqua>Q选量 <dark_gray>| <light_purple>中键看走势"
+
+  admin:
+    title: "<gradient:#c084fc:#38bdf8><bold>管理员上下架与运营后台</bold></gradient>"
+    tab-shops: "<aqua>商店管理"
+    tab-products: "<green>商品上下架 ({admin_shop})"
+    tab-pools: "<gold>动态池 & 促销"
+    tab-mod: "<red>玩家市场监管"
+    tab-emc: "<aqua>EMC 配方雷达"
+    emc-view-name: "<gold><bold>切换雷达视图</bold>"
+    emc-view-lore: "<gray>当前视图: <white>{emc_view_label}\n<dark_gray>▸ 点击循环切换: 缺失原子榜 / 已推导衍生品 / 熔炼切边"
+    emc-stats-name: "<aqua><bold>合成图健康与统计报告</bold>"
+    emc-stats-lore: "<gray>查看原子/衍生品数量、扫描耗时与切边状态\n<dark_gray>▸ 提示: 直接点击下方背包物品可进行 What-If 依赖诊断"
+    new-shop-name: "<green><bold>+ 新建商店分类</bold>"
+    new-shop-lore: "<gray>打开 Dialog 创建新的 shops/<id>.yml 文件并热重载"
+    add-prod-name: "<green><bold>+ 上架主手物品 (或直接点击下方背包物品!)</bold>"
+    add-prod-lore: "<gray>支持原版/CraftEngine/IA/AetherChests/AetherMinions\n<aqua>提示: 打开本页时直接点击你自己背包里的任意物品\n<aqua>即可立刻弹出上架 Dialog 选择独立曲线或共享池！"
+    reload-name: "<yellow><bold>热重载全部配置与菜单</bold>"
+    emc-rescan-name: "<aqua><bold>重扫全服配方</bold>"
+    metrics-name: "<gold><bold>输出宏观经济监控报告</bold>"
+    shop-card-lore: "<gray>商店 ID: <white>{shop_id}\n<gray>商品数: <white>{product_count}  <dark_gray>| <gray>行数: {rows}\n<green>▶ 左键管理该店商品上下架\n<red>▶ Shift+右键删除该商店"
+    prod-card-lore: "<gray>商品 ID: <white>{prod_id}  <dark_gray>| <gray>槽位: <gold>#{slot}\n<gray>定价源: <aqua>{pricing_source}\n<green>▶ 左键编辑价格/曲线/限购 (Dialog)\n<aqua>▶ 右键修改所在槽位\n<red>▶ Shift+右键一键下架删除"
+    pool-card-lore: "<gray>曲线: <aqua>{curve_type}  <dark_gray>| <gray>24h: {sparkline}\n<gray>买价: <green>{buy_price} <dark_gray>| <gray>回收: <yellow>{sell_price}\n<gray>库存: <white>{stock} / {median}\n{promo_line}<green>▶ 左键编辑曲线与池参数 (Dialog)\n<gold>▶ 右键设置/清除限时促销折扣\n<aqua>▶ Shift+右键调整当前池库存"
+    mod-card-lore: "<gray>类型: {mod_type}  <dark_gray>| <gray>所有者: <white>{owner}\n<gray>价格: <gold>{price}  <dark_gray>| <gray>详情: {detail}\n<red>▶ Shift+右键强制下架并退回托管邮箱"
+    empty-name: "<gray>当前分类下暂无项目"

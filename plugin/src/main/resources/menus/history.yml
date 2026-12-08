@@ -1,0 +1,105 @@
+# 个人交易流水与全服 24h 价格走势榜（双 Tab 单窗无闪烁切换）
+title: '<lang:ui-menus.history.title>'
+options:
+  min-click-delay: 100
+  default-layout: trends
+layout:
+  trends:
+    - '##1###2##'
+    - '#,,,,,,,#'
+    - '#,,,,,,,#'
+    - '#,,,,,,,#'
+    - '#,,,,,,,#'
+    - 'R<######>'
+  history:
+    - '##1###2##'
+    - '#.......#'
+    - '#.......#'
+    - '#.......#'
+    - '#.......#'
+    - 'R<######>'
+icons:
+  '#':
+    display:
+      material: BLACK_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '1':
+    icons:
+      - condition: '{tab} == trends'
+        display:
+          material: SPYGLASS
+          glow: true
+          name: '<lang:ui-menus.history.tab-trends>'
+    display:
+      material: SPYGLASS
+      name: '<lang:ui-menus.history.tab-trends>'
+    actions:
+      all:
+        - 'tab: trends'
+  '2':
+    icons:
+      - condition: '{tab} == history'
+        display:
+          material: BOOK
+          glow: true
+          name: '<lang:ui-menus.history.tab-history>'
+    display:
+      material: BOOK
+      name: '<lang:ui-menus.history.tab-history>'
+    actions:
+      all:
+        - 'tab: history'
+  ',':
+    source: 'shop:trends'
+    empty-icon: 'X'
+    display:
+      material: EMERALD
+      name: '<lang:ui-menus.history.trend-entry-name>'
+      lore:
+        - '<lang:ui-menus.history.trend-entry-lore>'
+  '.':
+    source: 'shop:history'
+    empty-icon: 'X'
+    display:
+      material: PAPER
+      name: '<lang:ui-menus.history.history-entry-name>'
+      lore:
+        - '<lang:ui-menus.history.history-entry-lore>'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui-menus.history.empty-name>'
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'call: open-hub'
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: BLACK_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: BLACK_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

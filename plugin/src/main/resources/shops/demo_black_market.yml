@@ -1,0 +1,66 @@
+# 骨架 2：午夜轮换黑市（Cron 轮换 + 全服指数涨价 + 复合成本 + 零耦合 CustomItemRegistry / PAPI 联动）
+shop-id: demo_black_market
+title: "<gradient:#c084fc:#f43f5e>午夜轮换黑市</gradient>"
+rotations:
+  midnight_pool:
+    schedule: "cron:0 0 0,12 * * ?"
+    slots: [11, 13, 15]
+    pick-count: 3
+    entries:
+      - { product: miner_minion_t3, weight: 20 }
+      - { product: storage_chest_xl, weight: 25 }
+      - { product: dragon_pet_unlock, weight: 10 }
+
+products:
+  miner_minion_t3:
+    slot: 11
+    item: { provider: aetherminions, id: "miner:3", fallback-material: IRON_PICKAXE, display-name: "<gold>3级矿工工偶" }
+    can-buy: true
+    can-sell: false
+    buy-costs:
+      mode: ALL
+      entries:
+        - { currency: coins, amount: "250000 * pow(1.18, server_buy_times)" }
+        - { currency: stardust, amount: "500" }
+        - { item: { material: NETHERITE_INGOT }, amount: 4 }
+    limits:
+      server: { buy: 5, reset: "sync:midnight_pool" }
+      player: { buy: 1, reset: "sync:midnight_pool" }
+    on-buy:
+      - "broadcast: <light_purple>[黑市] <white>{player} <gray>抢购了限量 <gold>3级矿工工偶<gray>！"
+      - condition: "chance:20%"
+        actions:
+          - "tell: <gold>★ 触发黑市幸运暴击！额外返还 50 星尘！"
+          - "console: aethereconomy give {player} stardust 50"
+
+  storage_chest_xl:
+    slot: 13
+    item: { provider: aetherchests, id: "storage_xl", fallback-material: CHEST, display-name: "<aqua>超大存储单元" }
+    can-buy: true
+    can-sell: false
+    buy-costs:
+      mode: ALL
+      entries:
+        - { currency: coins, amount: "180000 * pow(1.15, server_buy_times)" }
+    limits:
+      server: { buy: 8, reset: "sync:midnight_pool" }
+      player: { buy: 2, reset: "sync:midnight_pool" }
+
+  dragon_pet_unlock:
+    slot: 15
+    item: { material: DRAGON_EGG, display-name: "<light_purple>迷你末影龙宠物" }
+    give-item: false
+    can-buy: true
+    can-sell: false
+    buy-costs:
+      mode: ALL
+      entries:
+        - { currency: stardust, amount: "2500" }
+    conditions:
+      buy: ["%aetherpets_unlocked_mini_dragon% == false"]
+    limits:
+      player: { buy: 1, reset: "sync:midnight_pool" }
+    on-buy:
+      - "console: aetherpets unlock {player} mini_dragon"
+      - "tell: <green>你已解锁限定宠物 <light_purple>迷你末影龙<green>！"
+      - "sound: minecraft:entity.ender_dragon.growl 0.8 1.2"

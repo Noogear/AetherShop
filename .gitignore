@@ -1,0 +1,30 @@
+# Gradle
+.gradle/
+**/build/
+out/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local docs & reference examples (excluded from remote repository)
+*.md
+docs/
+example/
+
+# IDE / Agent / OS
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.workbuddy/
+.DS_Store
+Thumbs.db
+
+# Logs & local runtime artifacts
+*.log
+hs_err_pid*.log
+*.db
+*.db-wal
+*.db-shm

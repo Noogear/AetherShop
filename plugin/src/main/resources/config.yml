@@ -1,0 +1,114 @@
+# =====================================================================
+# AetherShop 主配置（单服 Paper 26.3 + Java 25 + SQLite WAL）
+# =====================================================================
+config-version: 3
+default-currency: coins
+
+emc-mode:
+  enabled: true
+
+  # 衍生品加工溢价（玩家向官服买成品时的便利费倍率；1.00 = 纯材料之和，推荐 1.05）
+  craft-buy-markup: 1.05
+  # 衍生品拆解回收折损（玩家向官服卖成品时的原料价值留存率；1.00 = 纯材料之和，推荐 0.95）
+  craft-sell-retention: 0.95
+
+  # 熔炼/烧制类配方固定燃料折价附加（主币单位，0.0 表示不额外收燃料费）
+  cooking-energy-fee: 0.0
+
+  # 熔炼/上游矿石冲突策略：
+  #   CUT_AND_PROMPT（推荐 Plan A：上游未上架时允许上架铁锭并自动切边，后续上架粗铁时弹窗决策）
+  #   STRICT_ROOT（严格仅允许最上游根矿石）
+  smelting-conflict-policy: CUT_AND_PROMPT
+
+  # 是否自动纳入自定义物品插件（Craftorithm / CraftEngine / ItemsAdder / Nexo / Oraxen / AetherChests）的配方与产物
+  include-custom-recipes: true
+  # 是否纳入 Paper 26.3 原生酿造台配方（org.bukkit.inventory.BrewingRecipe）
+  include-brewing-recipes: false
+
+  # 未知第三方配方插件自定义剩余物（不消耗工具/扣耐久工具）零信任防刷钱策略：
+  #   DENY_IF_HAS_TOOL_OR_CUSTOM_REMAINDER（推荐：含带耐久工具的非原版配方默认禁卖并告警）
+  #   ALLOW_ALL（信任全部第三方配方） | DENY_ALL_CUSTOM_SELL（所有自定义衍生品默认仅售不收）
+  non-vanilla-recipe-sell-policy: DENY_IF_HAS_TOOL_OR_CUSTOM_REMAINDER
+
+  # 图谱求解保护上限
+  max-craft-depth: 12
+  max-pareto-plans: 6
+
+  # 5 层延迟配方捕获配置
+  packet-recipe-sentinel: true               # PacketEvents DECLARE_RECIPES 协议哨兵（自动捕获任意未知插件热重载配方）
+  late-scan-backoff-seconds: [2, 8, 25]      # 冷启动自毁退避探针（秒；结束后零常驻轮询）
+  reload-trigger-events:                     # 可自由追加任何第三方插件的重载完成事件全类名
+    - "io.papermc.paper.event.server.ServerResourcesReloadedEvent"
+    - "pers.yufiria.craftorithm.api.event.CraftorithmReloadDoneEvent"
+    - "net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent"
+    - "dev.lone.itemsadder.api.Events.ItemsAdderLoadDataEvent"
+    - "com.nexomc.nexo.api.events.NexoItemsLoadedEvent"
+    - "io.th0rgal.oraxen.api.events.OraxenItemsLoadedEvent"
+
+  # 豁免商店白名单：白名单内的商店不受“仅允许上架原子”约束（适合黑市限量抽奖、礼包、宠物解锁等）
+  exempt-shops:
+    - demo_black_market
+
+  # 衍生品自动推导全局黑名单（支持物品规范键与配方 Key/命名空间）
+  blacklist-items:
+    - "minecraft:beacon"
+    - "minecraft:nether_star"
+  blacklist-recipes: []
+  blacklist-namespaces: []
+
+  # 5 级原版数据包驱动自动分类配置（彻底零硬编码材质名表）
+  # custom-category-mode: DEDICATED（集中归入 custom 专区） | FOLLOW_RECIPE_BOOK（跟随配方自带的 CraftingBookCategory）
+  custom-category-mode: DEDICATED
+  custom-category-id: custom
+  # 可选：利用原版数据包物品标签（Bukkit.getTags("items", Material.class)）批量映射商店分类
+  category-tag-rules: []
+  #  - { tag: "myserver:shop_building", category: building }
+
+# 渠道差异化税率与动态池库存冲击矩阵
+channel-policies:
+  MANUAL_GUI:  { extra-tax: 0.00, stock-impact: 1.00 }
+  QUICK_SELL:  { extra-tax: 0.00, stock-impact: 1.00 }
+  SELL_BASKET: { extra-tax: 0.00, stock-impact: 1.00 }
+  SELL_CHEST:  { extra-tax: 0.10, stock-impact: 1.25 }
+  MINION_AUTO: { extra-tax: 0.15, stock-impact: 1.50 }
+
+# 内置单方块阶段规则映射（未安装原生 AetherOneBlock 时生效）
+progression:
+  default-phase: plains
+  phases:
+    - { id: plains,      order: 0, permission: "",                        quota-multiplier: 1.00 }
+    - { id: underground, order: 1, permission: "aethershop.phase.underground", quota-multiplier: 1.25 }
+    - { id: nether,      order: 2, permission: "aethershop.phase.nether", quota-multiplier: 1.60 }
+    - { id: end,         order: 3, permission: "aethershop.phase.end",    quota-multiplier: 2.00 }
+
+# 出售篮与 Packet 背包实时价值角标
+sell-basket:
+  worth-overlay-enabled: true
+  prefer-buy-orders: true
+
+# 玩家纯单品箱子商店
+player-shop:
+  enabled: true
+  default-slot-quota: 12
+  sales-tax-rate: 0.02
+  hologram-view-distance: 24.0
+  allow-hopper-input: true
+
+# 现代拍卖行（BIN + 防狙击竞拍）
+auction-house:
+  enabled: true
+  max-active-per-player: 10
+  listing-fee-rate: 0.02
+  sales-tax-rate: 0.05
+  min-bid-increment-rate: 0.05
+  default-duration-hours: 48
+  anti-snipe-window-seconds: 120
+  anti-snipe-extend-seconds: 60
+  max-anti-snipe-extensions: 10
+
+# 玩家求购订单簿
+buy-orders:
+  enabled: true
+  max-active-per-player: 15
+  market-tax-rate: 0.03
+  default-duration-hours: 72

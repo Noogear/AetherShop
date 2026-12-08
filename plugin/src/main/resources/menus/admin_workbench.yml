@@ -1,0 +1,285 @@
+# 管理员专用：商品上下架工作台 + 商店管理 + 动态池/促销调参 + 玩家市场监管（5 Tab 一体化）
+title: '<lang:ui-menus.admin.title>'
+options:
+  min-click-delay: 100
+  default-layout: shops
+layout:
+  shops:
+    - '1#2#3#4#5'
+    - '#.......#'
+    - '#.......#'
+    - '#.......#'
+    - '#.......#'
+    - 'R<N#U#Z#>'
+  products:
+    - '1#2#3#4#5'
+    - '#,,,,,,,#'
+    - '#,,,,,,,#'
+    - '#,,,,,,,#'
+    - '#,,,,,,,#'
+    - 'R<A#U#Z#>'
+  pools:
+    - '1#2#3#4#5'
+    - '#:::::::#'
+    - '#:::::::#'
+    - '#:::::::#'
+    - '#:::::::#'
+    - 'R<#M#U#Z>'
+  mod:
+    - '1#2#3#4#5'
+    - '#@@@@@@@#'
+    - '#@@@@@@@#'
+    - '#@@@@@@@#'
+    - '#@@@@@@@#'
+    - 'R<#F#U#Z>'
+  emc:
+    - '1#2#3#4#5'
+    - '#???????#'
+    - '#???????#'
+    - '#???????#'
+    - '#???????#'
+    - 'R<VAIU#Z>'
+icons:
+  '#':
+    display:
+      material: BLACK_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '1':
+    icons:
+      - condition: '{tab} == shops'
+        display:
+          material: CHEST
+          glow: true
+          name: '<lang:ui-menus.admin.tab-shops>'
+    display:
+      material: CHEST
+      name: '<lang:ui-menus.admin.tab-shops>'
+    actions:
+      all:
+        - 'tab: shops'
+        - 'call: admin-tab shops'
+  '2':
+    icons:
+      - condition: '{tab} == products'
+        display:
+          material: ANVIL
+          glow: true
+          name: '<lang:ui-menus.admin.tab-products>'
+    display:
+      material: ANVIL
+      name: '<lang:ui-menus.admin.tab-products>'
+    actions:
+      all:
+        - 'tab: products'
+        - 'call: admin-tab products'
+  '3':
+    icons:
+      - condition: '{tab} == pools'
+        display:
+          material: COMPARATOR
+          glow: true
+          name: '<lang:ui-menus.admin.tab-pools>'
+    display:
+      material: COMPARATOR
+      name: '<lang:ui-menus.admin.tab-pools>'
+    actions:
+      all:
+        - 'tab: pools'
+        - 'call: admin-tab pools'
+  '4':
+    icons:
+      - condition: '{tab} == mod'
+        display:
+          material: SHIELD
+          glow: true
+          name: '<lang:ui-menus.admin.tab-mod>'
+    display:
+      material: SHIELD
+      name: '<lang:ui-menus.admin.tab-mod>'
+    actions:
+      all:
+        - 'tab: mod'
+        - 'call: admin-tab mod'
+  '5':
+    icons:
+      - condition: '{tab} == emc'
+        display:
+          material: CRAFTING_TABLE
+          glow: true
+          name: '<lang:ui-menus.admin.tab-emc>'
+    display:
+      material: CRAFTING_TABLE
+      name: '<lang:ui-menus.admin.tab-emc>'
+    actions:
+      all:
+        - 'tab: emc'
+        - 'call: admin-tab emc'
+  '?':
+    source: 'admin:emc'
+    empty-icon: 'X'
+    display:
+      name: '{emc_card_title}'
+      lore:
+        - '{emc_card_lore}'
+    actions:
+      left:
+        - 'call: emc-advice'
+      right:
+        - 'call: emc-detail'
+  '.':
+    source: 'admin:shops'
+    empty-icon: 'X'
+    display:
+      name: '{shop_title}'
+      lore:
+        - '<lang:ui-menus.admin.shop-card-lore>'
+    actions:
+      left:
+        - 'call: admin-select-shop'
+      shift-right:
+        - 'call: admin-delete-shop'
+  ',':
+    source: 'admin:products'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '<lang:ui-menus.admin.prod-card-lore>'
+    actions:
+      left:
+        - 'call: admin-edit-product'
+      right:
+        - 'call: admin-move-product'
+      shift-right:
+        - 'call: admin-remove-product'
+  ':':
+    source: 'admin:pools'
+    empty-icon: 'X'
+    display:
+      material: EMERALD_BLOCK
+      name: '<aqua><bold>{pool_id}</bold>'
+      lore:
+        - '<lang:ui-menus.admin.pool-card-lore>'
+    actions:
+      left:
+        - 'call: admin-edit-pool'
+      right:
+        - 'call: admin-promo-pool'
+      shift-right:
+        - 'call: admin-stock-pool'
+  '@':
+    source: 'admin:moderation'
+    empty-icon: 'X'
+    lore-mode: append
+    display:
+      lore:
+        - '<lang:ui-menus.admin.mod-card-lore>'
+    actions:
+      shift-right:
+        - 'call: admin-mod-remove'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui-menus.admin.empty-name>'
+  'N':
+    display:
+      material: LIME_DYE
+      glow: true
+      name: '<lang:ui-menus.admin.new-shop-name>'
+      lore:
+        - '<lang:ui-menus.admin.new-shop-lore>'
+    actions:
+      all:
+        - 'call: admin-create-shop'
+  'A':
+    display:
+      material: EMERALD
+      glow: true
+      name: '<lang:ui-menus.admin.add-prod-name>'
+      lore:
+        - '<lang:ui-menus.admin.add-prod-lore>'
+    actions:
+      all:
+        - 'call: admin-add-hand-product'
+  'M':
+    display:
+      material: SPYGLASS
+      name: '<lang:ui-menus.admin.metrics-name>'
+    actions:
+      all:
+        - 'call: admin-metrics'
+  'F':
+    display:
+      material: HOPPER
+      name: '<lang:ui-menus.common.filter-name>'
+      lore:
+        - '<lang:ui-menus.common.filter-lore>'
+    actions:
+      all:
+        - 'call: admin-mod-cycle'
+  'V':
+    display:
+      material: HOPPER
+      name: '<lang:ui-menus.admin.emc-view-name>'
+      lore:
+        - '<lang:ui-menus.admin.emc-view-lore>'
+    actions:
+      all:
+        - 'call: emc-admin-cycle'
+  'I':
+    display:
+      material: BOOK
+      name: '<lang:ui-menus.admin.emc-stats-name>'
+      lore:
+        - '<lang:ui-menus.admin.emc-stats-lore>'
+    actions:
+      all:
+        - 'call: emc-admin-stats'
+  'U':
+    display:
+      material: REDSTONE
+      name: '<lang:ui-menus.admin.emc-rescan-name>'
+    actions:
+      all:
+        - 'call: emc-rescan'
+  'Z':
+    display:
+      material: CLOCK
+      name: '<lang:ui-menus.admin.reload-name>'
+    actions:
+      all:
+        - 'call: admin-reload'
+  'R':
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.back-hub>'
+    actions:
+      all:
+        - 'call: open-hub'
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: BLACK_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: BLACK_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: SPECTRAL_ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

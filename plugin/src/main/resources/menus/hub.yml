@@ -1,0 +1,136 @@
+# AetherShop 经济交易中心首页（由 AetherLib DeclarativeMenuHost + SparrowUI 驱动，可自由改槽位与装饰）
+title: '<lang:ui-menus.hub.title>'
+options:
+  min-click-delay: 100
+layout:
+  - '#########'
+  - '#.......#'
+  - '#.......#'
+  - '#.......#'
+  - '#BC#PAOE#'
+  - '<###H#M#>'
+icons:
+  '#':
+    display:
+      material: BLACK_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    source: 'shop:categories'
+    empty-icon: 'X'
+    display:
+      name: '<lang:ui-menus.hub.shop-entry-name>'
+      lore:
+        - '<lang:ui-menus.hub.shop-entry-lore>'
+    actions:
+      all:
+        - 'call: open-server-shop'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui-menus.hub.empty-name>'
+  'B':
+    display:
+      material: HOPPER
+      name: '<lang:ui-menus.hub.basket-name>'
+      lore:
+        - '<lang:ui-menus.hub.basket-lore>'
+    actions:
+      all:
+        - 'call: open-basket'
+  'C':
+    display:
+      material: PAPER
+      name: '<lang:ui-menus.hub.contracts-name>'
+      lore:
+        - '<lang:ui-menus.hub.contracts-lore>'
+    actions:
+      all:
+        - 'call: open-contracts'
+  'P':
+    display:
+      material: CHEST
+      name: '<lang:ui-menus.hub.pshop-name>'
+      lore:
+        - '<lang:ui-menus.hub.pshop-lore>'
+    actions:
+      all:
+        - 'call: open-pshops'
+  'A':
+    display:
+      material: GOLD_INGOT
+      name: '<lang:ui-menus.hub.auction-name>'
+      lore:
+        - '<lang:ui-menus.hub.auction-lore>'
+    actions:
+      all:
+        - 'call: open-auctions'
+  'O':
+    display:
+      material: WRITABLE_BOOK
+      name: '<lang:ui-menus.hub.buyorders-name>'
+      lore:
+        - '<lang:ui-menus.hub.buyorders-lore>'
+    actions:
+      all:
+        - 'call: open-buyorders'
+  'E':
+    display:
+      material: ENDER_CHEST
+      name: '<lang:ui-menus.hub.escrow-name>'
+      lore:
+        - '<lang:ui-menus.hub.escrow-lore>'
+    actions:
+      all:
+        - 'call: open-escrow'
+  'H':
+    display:
+      material: CLOCK
+      name: '<lang:ui-menus.hub.history-name>'
+      lore:
+        - '<lang:ui-menus.hub.history-lore>'
+    actions:
+      all:
+        - 'call: open-history'
+  'M':
+    icons:
+      - condition: '{is_admin} == true'
+        display:
+          material: COMMAND_BLOCK
+          glow: true
+          name: '<lang:ui-menus.hub.admin-name>'
+          lore:
+            - '<lang:ui-menus.hub.admin-lore>'
+        actions:
+          all:
+            - 'call: open-admin'
+    display:
+      material: BLACK_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '<':
+    icons:
+      - condition: '{page.has_prev} == false'
+        display:
+          material: BLACK_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.prev-page>'
+    actions:
+      all:
+        - 'page: prev'
+  '>':
+    icons:
+      - condition: '{page.has_next} == false'
+        display:
+          material: BLACK_STAINED_GLASS_PANE
+          name: ' '
+          hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui-menus.common.next-page>'
+    actions:
+      all:
+        - 'page: next'

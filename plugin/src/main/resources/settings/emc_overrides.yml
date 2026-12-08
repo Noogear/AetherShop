@@ -1,0 +1,24 @@
+cut-edges:
+  - "minecraft:cobblestone_from_stone_stonecutting"
+  - "minecraft:iron_nugget_from_smelting"
+  - "minecraft:iron_nugget_from_blasting"
+  - "minecraft:iron_ingot_from_smelting_raw_iron"
+  - "minecraft:iron_ingot_from_blasting_raw_iron"
+  - "minecraft:iron_ingot_from_smelting_iron_ore"
+  - "minecraft:iron_ingot_from_blasting_iron_ore"
+  - "minecraft:iron_ingot_from_smelting_deepslate_iron_ore"
+  - "minecraft:iron_ingot_from_blasting_deepslate_iron_ore"
+
+# 针对未知第三方合成插件（如 CustomCrafting/Skript 等）手工声明剩余物规则，精准防刷钱并恢复自动回收
+recipe-remainders: {}
+#  "myplugin:flour_with_mortar":
+#    - { ingredient: "myplugin:stone_mortar", action: KEEP }
+#    - { ingredient: "minecraft:milk_bucket", action: REPLACE, returned: "minecraft:bucket" }
+
+# 针对个别自动推算衍生品的精细覆盖（不影响其参与后续合成推算）
+derived-overrides:
+  "minecraft:tnt":
+    can-buy: false           # 禁止玩家向官服买 TNT，但允许玩家出售回收
+    can-sell: true
+  "minecraft:hopper":
+    category: redstone       # 强制归类到红石机械 Tab

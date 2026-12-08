@@ -1,0 +1,14 @@
+# 骨架 1B：可复用的个人阶梯软衰减 + 绑定副货币（星尘）转化模板
+currency: coins
+progressive-brackets:
+  tracker-var: daily_sell_income
+  reset-schedule: "cron:0 0 0 * * ?"
+  quota-multiplier: "{oneblock.quota_mult}"
+  brackets:
+    - { upto: 50000,  main-rate: 1.00 }
+    - { upto: 150000, main-rate: 0.65, overflow-currency: stardust, overflow-rate: 0.10 }
+    - { upto: 350000, main-rate: 0.30, overflow-currency: stardust, overflow-rate: 0.15 }
+    - { upto: INF,    main-rate: 0.10, overflow-currency: stardust, overflow-rate: 0.20 }
+lore-hints:
+  - when: "daily_sell_income >= 50000 * oneblock_quota_mult"
+    line: "<gold>⚠ 高产软衰减生效中 <gray>(主币 <yellow>{bracket_main_pct}%<gray>, 额外星尘 <aqua>+{bracket_overflow_pct}%<gray>)"
