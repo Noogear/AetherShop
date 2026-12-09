@@ -330,7 +330,7 @@ public final class AuctionHouseService {
         );
         active.put(id, auction);
         bySeller.computeIfAbsent(sellerUuid, _ -> ConcurrentHashMap.newKeySet()).add(id);
-        db.auctions.upsertAsync(auction.toRow());
+        db.auctions.upsertGroupedAsync(auction.toRow());
         scheduleExpiry(id, dur);
         return AuctionResult.ok(auction, listingFee, listingFee, false);
     }
@@ -389,7 +389,7 @@ public final class AuctionHouseService {
                     buyerUuid, a.extensionsUsed(), a.createdAtMs(), a.expiresAtMs()
             );
             removeActive(auctionId, a.sellerUuid());
-            db.auctions.upsertAsync(sold.toRow());
+            db.auctions.upsertGroupedAsync(sold.toRow());
             deliverAuctionItemToEscrow(buyerUuid, a.itemBytes(), "AUCTION_WIN");
             AuctionNotifier n = this.notifier;
             if (n != null) {
@@ -482,7 +482,7 @@ public final class AuctionHouseService {
                     bidderUuid, newExt, a.createdAtMs(), newExpires
             );
             active.put(auctionId, updated);
-            db.auctions.upsertAsync(updated.toRow());
+            db.auctions.upsertGroupedAsync(updated.toRow());
             if (extended) {
                 scheduleExpiry(auctionId, Math.max(50L, newExpires - now));
             }
@@ -529,7 +529,7 @@ public final class AuctionHouseService {
                     a.highestBidder(), a.extensionsUsed(), a.createdAtMs(), a.expiresAtMs()
             );
             removeActive(auctionId, a.sellerUuid());
-            db.auctions.upsertAsync(cancelled.toRow());
+            db.auctions.upsertGroupedAsync(cancelled.toRow());
             deliverAuctionItemToEscrow(a.sellerUuid(), a.itemBytes(), "AUCTION_CANCELLED");
             return AuctionResult.ok(cancelled, 0L, 0L, false);
         }
@@ -588,7 +588,7 @@ public final class AuctionHouseService {
                         a.highestBidder(), a.extensionsUsed(), a.createdAtMs(), a.expiresAtMs()
                 );
                 removeActive(auctionId, a.sellerUuid());
-                db.auctions.upsertAsync(sold.toRow());
+                db.auctions.upsertGroupedAsync(sold.toRow());
                 deliverAuctionItemToEscrow(a.highestBidder(), a.itemBytes(), "AUCTION_WIN");
                 AuctionNotifier n = this.notifier;
                 if (n != null) n.onSold(a.sellerUuid(), a.highestBidder(), a.currencyKey(), sellerNet);
@@ -599,7 +599,7 @@ public final class AuctionHouseService {
                         null, a.extensionsUsed(), a.createdAtMs(), a.expiresAtMs()
                 );
                 removeActive(auctionId, a.sellerUuid());
-                db.auctions.upsertAsync(expired.toRow());
+                db.auctions.upsertGroupedAsync(expired.toRow());
                 deliverAuctionItemToEscrow(a.sellerUuid(), a.itemBytes(), "AUCTION_EXPIRED");
                 AuctionNotifier n = this.notifier;
                 if (n != null) n.onExpired(a.sellerUuid());

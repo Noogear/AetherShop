@@ -69,7 +69,7 @@ public final class EscrowService {
                 sourceTag == null ? "ESCROW" : sourceTag, STATUS_PENDING, System.currentTimeMillis()
         );
         pendingCache.computeIfAbsent(ownerUuid, _ -> new CopyOnWriteArrayList<>()).add(row);
-        db.escrow.insertAsync(row);
+        db.escrow.insertGroupedAsync(row);
         return id;
     }
 
@@ -81,7 +81,7 @@ public final class EscrowService {
                 sourceTag == null ? "ESCROW" : sourceTag, STATUS_PENDING, System.currentTimeMillis()
         );
         pendingCache.computeIfAbsent(ownerUuid, _ -> new CopyOnWriteArrayList<>()).add(row);
-        db.escrow.insertAsync(row);
+        db.escrow.insertGroupedAsync(row);
         return id;
     }
 
@@ -151,7 +151,7 @@ public final class EscrowService {
                         row.itemBytes(), overflow, row.sourceTag(), STATUS_PENDING, row.createdAtMs()
                 );
                 list.add(updated);
-                db.escrow.upsertAsync(updated);
+                db.escrow.upsertGroupedAsync(updated);
                 return true;
             }
             // Inventory completely full — put back without touching DB
@@ -191,6 +191,6 @@ public final class EscrowService {
                 row.escrowId(), row.ownerUuid(), row.kind(), row.currencyKey(), row.amountMinor(),
                 row.itemBytes(), row.itemQty(), row.sourceTag(), STATUS_CLAIMED, row.createdAtMs()
         );
-        db.escrow.upsertAsync(claimed);
+        db.escrow.upsertGroupedAsync(claimed);
     }
 }

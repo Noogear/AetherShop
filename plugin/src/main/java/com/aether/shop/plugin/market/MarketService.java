@@ -484,7 +484,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
                     long nextReset = rot.schedule().nextResetAfter(nowMs);
                     ActiveRotation next = new ActiveRotation(fullId, nextReset, picked);
                     activeRotations.put(fullId, next);
-                    db.rotations.upsertAsync(new ShopTables.RotationRow(fullId, nextReset, String.join(",", picked)));
+                    db.rotations.upsertGroupedAsync(new ShopTables.RotationRow(fullId, nextReset, String.join(",", picked)));
                     if (subscriptionBus != null) subscriptionBus.publish("shop:" + shop.shopId());
                 }
             }
@@ -528,7 +528,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
                             c.extraCurrency(), c.extraPerUnit(), expiresAt
                     );
                     activeContracts.put(cid, ac);
-                    db.contracts.upsertAsync(new ShopTables.ContractRow(
+                    db.contracts.upsertGroupedAsync(new ShopTables.ContractRow(
                             cid, ac.poolId(), ac.itemKey(), ac.bonusPpm(), ac.quotaTotal(), 0L,
                             ac.playerQuota(), ac.extraCurrency(), ac.extraPerUnit(), ac.expiresAtMs()
                     ));
@@ -582,7 +582,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
             long nextReset = (prev != null && prev.resetAtMs() > nowMs) ? prev.resetAtMs() : resetAtMs;
             return new ShopTables.PlayerLimitRow(ownerKey, scopeKey, curBuy + boughtDelta, curSell + soldDelta, nextReset);
         });
-        db.playerLimits.upsertAsync(updated);
+        db.playerLimits.upsertGroupedAsync(updated);
     }
 
     public double getCustomVar(String ownerKey, String varId, long nowMs) {
@@ -594,7 +594,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
     public void setCustomVar(String ownerKey, String varId, double value, long resetAtMs) {
         var row = new ShopTables.CustomVarRow(ownerKey, varId, value, null, resetAtMs);
         varsCache.put(new VarKey(ownerKey, varId), row);
-        db.customVars.upsertAsync(row);
+        db.customVars.upsertGroupedAsync(row);
     }
 
     public long resolveResetAtMs(@Nullable String resetSpec, String shopId, long nowMs) {
@@ -1083,7 +1083,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
                                     c.extraCurrency(), c.extraPerUnit(), c.expiresAtMs()
                             );
                             activeContracts.put(c.contractId(), updated);
-                            db.contracts.upsertAsync(new ShopTables.ContractRow(
+                            db.contracts.upsertGroupedAsync(new ShopTables.ContractRow(
                                     updated.contractId(), updated.poolId(), updated.itemKey(), updated.bonusPpm(),
                                     updated.quotaTotal(), updated.quotaFilled(), updated.playerQuota(),
                                     updated.extraCurrency(), updated.extraPerUnit(), updated.expiresAtMs()
@@ -1275,7 +1275,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
         hist.put(bucket, next);
         long pruneBefore = bucket - 30L;
         hist.headMap(pruneBefore, false).clear();
-        db.marketCandles.upsertAsync(next);
+        db.marketCandles.upsertGroupedAsync(next);
     }
 
     private void firePriceChange(String poolId, long oldBuy, long newBuy, long oldSell, long newSell, double stock, long epoch) {

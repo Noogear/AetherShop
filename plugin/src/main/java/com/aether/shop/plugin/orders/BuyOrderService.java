@@ -318,7 +318,7 @@ public final class BuyOrderService {
                 spec.id().key(), unitPriceMinor, qtyTotal, 0, escrowTotal, now, now + dur
         );
         indexOrder(order);
-        db.buyOrders.upsertAsync(order.toRow());
+        db.buyOrders.upsertGroupedAsync(order.toRow());
         scheduleExpiry(orderId, dur);
         notifyBookChanged();
         return OrderResult.ok(order, escrowTotal);
@@ -414,7 +414,7 @@ public final class BuyOrderService {
                 } else {
                     replaceActive(cur, updated);
                 }
-                db.buyOrders.upsertAsync(updated.toRow());
+                db.buyOrders.upsertGroupedAsync(updated.toRow());
                 escrow.depositItemBytes(cur.buyerUuid(), singleItemBytes, fill, "BUY_ORDER_FILL");
                 FillNotifier fn = this.fillNotifier;
                 if (fn != null) fn.onOrderFilled(cur.buyerUuid(), fill);
@@ -493,7 +493,7 @@ public final class BuyOrderService {
                     cur.qtyFilled(), 0L, cur.createdAtMs(), cur.expiresAtMs()
             );
             removeActive(cur);
-            db.buyOrders.upsertAsync(closed.toRow());
+            db.buyOrders.upsertGroupedAsync(closed.toRow());
             notifyBookChanged();
             return OrderResult.ok(closed, refund);
         }

@@ -489,7 +489,7 @@ public final class PlayerShopService {
         );
 
         indexInMemory(shop);
-        db.playerShops.upsertAsync(shop.toRow());
+        db.playerShops.upsertGroupedAsync(shop.toRow());
         ShopVisualListener listener = this.visualListener;
         if (listener != null) listener.onShopActivated(shop);
         return OpResult.ok(shop, 0L, 0L, 0, 0);
@@ -498,7 +498,7 @@ public final class PlayerShopService {
     /** Pure-JVM/test-friendly registration helper (bypasses live Bukkit block lookup). */
     public PlayerShop registerDirect(PlayerShop shop) {
         indexInMemory(shop);
-        db.playerShops.upsertAsync(shop.toRow());
+        db.playerShops.upsertGroupedAsync(shop.toRow());
         ShopVisualListener listener = this.visualListener;
         if (listener != null) listener.onShopActivated(shop);
         return shop;
@@ -511,7 +511,7 @@ public final class PlayerShopService {
         if (!adminBypass && !old.isManager(actor.getUniqueId())) return OpResult.fail("NOT_OWNER");
         PlayerShop updated = old.withPrice(newUnitPriceMinor);
         replaceInMemory(old, updated);
-        db.playerShops.upsertAsync(updated.toRow());
+        db.playerShops.upsertGroupedAsync(updated.toRow());
         ShopVisualListener listener = this.visualListener;
         if (listener != null) listener.onShopUpdated(updated);
         return OpResult.ok(updated, 0L, 0L, 0, 0);
@@ -524,7 +524,7 @@ public final class PlayerShopService {
         int nextMode = old.tradeMode() == MODE_SELLING ? MODE_BUYING : MODE_SELLING;
         PlayerShop updated = old.withMode(nextMode);
         replaceInMemory(old, updated);
-        db.playerShops.upsertAsync(updated.toRow());
+        db.playerShops.upsertGroupedAsync(updated.toRow());
         ShopVisualListener listener = this.visualListener;
         if (listener != null) listener.onShopUpdated(updated);
         return OpResult.ok(updated, 0L, 0L, 0, 0);
@@ -537,7 +537,7 @@ public final class PlayerShopService {
             return OpResult.fail("NOT_OWNER");
         }
         removeFromMemory(existing);
-        db.playerShops.deleteByIdAsync(shopId);
+        db.playerShops.deleteByIdGroupedAsync(shopId);
         ShopVisualListener listener = this.visualListener;
         if (listener != null) listener.onShopDeactivated(shopId);
         return OpResult.ok(existing, 0L, 0L, 0, 0);
@@ -548,7 +548,7 @@ public final class PlayerShopService {
         if (old == null || old.cachedStock() == actualStock) return;
         PlayerShop updated = old.withCachedStock(actualStock);
         replaceInMemory(old, updated);
-        db.playerShops.upsertAsync(updated.toRow());
+        db.playerShops.upsertGroupedAsync(updated.toRow());
         ShopVisualListener listener = this.visualListener;
         if (listener != null) listener.onShopUpdated(updated);
     }
@@ -576,7 +576,7 @@ public final class PlayerShopService {
         next.add(targetUuid);
         PlayerShop updated = old.withTrusted(next);
         replaceInMemory(old, updated);
-        db.playerShops.upsertAsync(updated.toRow());
+        db.playerShops.upsertGroupedAsync(updated.toRow());
         return OpResult.ok(updated, 0L, 0L, 0, 0);
     }
 
@@ -590,7 +590,7 @@ public final class PlayerShopService {
         next.remove(targetUuid);
         PlayerShop updated = old.withTrusted(next);
         replaceInMemory(old, updated);
-        db.playerShops.upsertAsync(updated.toRow());
+        db.playerShops.upsertGroupedAsync(updated.toRow());
         return OpResult.ok(updated, 0L, 0L, 0, 0);
     }
 
@@ -784,7 +784,7 @@ public final class PlayerShopService {
             PlayerShop shop = byId.get(shopId);
             if (shop == null) continue;
             removeFromMemory(shop);
-            db.playerShops.deleteByIdAsync(shopId);
+            db.playerShops.deleteByIdGroupedAsync(shopId);
             ShopVisualListener listener = this.visualListener;
             if (listener != null) listener.onShopDeactivated(shopId);
 
@@ -832,7 +832,7 @@ public final class PlayerShopService {
             if (old == null || old.ownerUuid().equals(newOwnerUuid)) continue;
             PlayerShop updated = old.withOwner(newOwnerUuid);
             replaceInMemory(old, updated);
-            db.playerShops.upsertAsync(updated.toRow());
+            db.playerShops.upsertGroupedAsync(updated.toRow());
             ShopVisualListener listener = this.visualListener;
             if (listener != null) listener.onShopUpdated(updated);
             updatedCount++;

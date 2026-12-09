@@ -33,7 +33,8 @@ public final class ShopDatabase implements AutoCloseable {
     public ShopDatabase(Path dataDir) throws Exception {
         Path dbDir = dataDir.resolve("data");
         Files.createDirectories(dbDir);
-        DatabaseConfig cfg = DatabaseConfig.sqlite("shop.db", "aethershop_");
+        DatabaseConfig cfg = DatabaseConfig.sqlite("shop.db", "aethershop_")
+                .withSqliteForeignKeys(false);
         this.db = new AetherDatabase(dbDir, cfg, "AetherShop");
         this.db.initialize();
 
