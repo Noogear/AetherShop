@@ -4,8 +4,6 @@ import com.aether.economy.ledger.TxChannel;
 import com.aether.shop.engine.pricing.ChannelPolicy;
 import com.aether.shop.plugin.emc.EmcConfig;
 import com.aether.shop.plugin.progression.RuleBasedProgressionProvider.PhaseRule;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,7 +43,7 @@ public record ShopPluginConfig(
     public static ShopPluginConfig defaults() {
         return new ShopPluginConfig(
                 "coins",
-                EmcConfig.load(new YamlConfiguration()),
+                EmcConfig.load(ShopYamlDoc.empty()),
                 ChannelPolicy.defaultMatrix(),
                 List.of(
                         new PhaseRule("plains", 0, "", 1.0),
@@ -64,18 +62,18 @@ public record ShopPluginConfig(
         if (file == null || !Files.isRegularFile(file)) {
             return defaults();
         }
-        YamlConfiguration yml = YamlConfiguration.loadConfiguration(file.toFile());
+        ShopYamlDoc yml = ShopYamlDoc.loadOrEmpty(file);
         ShopPluginConfig d = defaults();
 
         String defaultCurrency = yml.getString("default-currency", d.defaultCurrency());
         Map<TxChannel, ChannelPolicy> policies = new EnumMap<>(TxChannel.class);
         policies.putAll(ChannelPolicy.defaultMatrix());
-        ConfigurationSection cpSec = yml.getConfigurationSection("channel-policies");
+        ShopYamlDoc cpSec = yml.section("channel-policies");
         if (cpSec != null) {
-            for (String key : cpSec.getKeys(false)) {
+            for (String key : cpSec.keys()) {
                 try {
                     TxChannel ch = TxChannel.valueOf(key.trim().toUpperCase(Locale.ROOT));
-                    ConfigurationSection sub = cpSec.getConfigurationSection(key);
+                    ShopYamlDoc sub = cpSec.section(key);
                     if (sub != null) {
                         double tax = Math.clamp(sub.getDouble("extra-tax", 0.0), 0.0, 0.95);
                         double impact = Math.max(0.0, sub.getDouble("stock-impact", 1.0));

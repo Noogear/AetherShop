@@ -2,6 +2,7 @@ package com.aether.shop.plugin;
 
 import com.aether.dialog.DialogRegistry;
 import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.shop.plugin.config.ShopYamlDoc;
 import com.aether.shop.plugin.ui.ShopDialogHost;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +14,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,10 +51,10 @@ class ShopDialogDefinitionsTest {
     }
 
     @Test void zhCnAndEnUsBundlesHaveFullKeyAndPlaceholderParity() throws Exception {
-        YamlConfiguration zh = loadYaml("/lang/zh_CN.yml");
-        YamlConfiguration en = loadYaml("/lang/en_US.yml");
-        Set<String> zhKeys = leafKeys(zh);
-        Set<String> enKeys = leafKeys(en);
+        ShopYamlDoc zh = loadYaml("/lang/zh_CN.yml");
+        ShopYamlDoc en = loadYaml("/lang/en_US.yml");
+        Set<String> zhKeys = zh.leafKeys();
+        Set<String> enKeys = en.leafKeys();
         Set<String> missingInEn = new TreeSet<>(zhKeys);
         missingInEn.removeAll(enKeys);
         Set<String> extraInEn = new TreeSet<>(enKeys);
@@ -72,21 +72,11 @@ class ShopDialogDefinitionsTest {
         }
     }
 
-    private static YamlConfiguration loadYaml(String resourcePath) throws Exception {
+    private static ShopYamlDoc loadYaml(String resourcePath) throws Exception {
         try (var in = ShopDialogDefinitionsTest.class.getResourceAsStream(resourcePath)) {
             assertNotNull(in, "Missing resource: " + resourcePath);
-            return YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+            return ShopYamlDoc.load(new InputStreamReader(in, StandardCharsets.UTF_8), resourcePath);
         }
-    }
-
-    private static Set<String> leafKeys(YamlConfiguration yml) {
-        Set<String> keys = new TreeSet<>();
-        for (String key : yml.getKeys(true)) {
-            if (!yml.isConfigurationSection(key)) {
-                keys.add(key);
-            }
-        }
-        return keys;
     }
 
     private static Set<String> placeholders(String text) {

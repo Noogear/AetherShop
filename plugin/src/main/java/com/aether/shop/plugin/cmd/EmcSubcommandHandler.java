@@ -1,5 +1,7 @@
 package com.aether.shop.plugin.cmd;
 
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Sub;
 import com.aether.economy.MoneyMath128;
 import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.TxChannel;
@@ -7,27 +9,20 @@ import com.aether.economy.pricing.PricingEngineSPI;
 import com.aether.shop.api.model.TradeQuote;
 import com.aether.shop.engine.emc.RecipeGraphEngine;
 import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.shop.plugin.config.ShopYamlDoc;
 import com.aether.shop.plugin.emc.BukkitRecipeScanner;
 import com.aether.shop.plugin.emc.EmcCatalog;
 import com.aether.shop.plugin.emc.EmcOverridesStore;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.tx.TransactionPipeline;
 import com.aether.shop.plugin.ui.ShopMenus;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
@@ -39,10 +34,10 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Handles the {@code /ashop emc ...} subcommand tree (status, missing, need, inspect, rescan, blacklist, override).
+ * Handles the {@code /ashop emc ...} subcommand tree via {@code aether-command}
+ * (status, add, missing, need, inspect, rescan, blacklist, override).
  */
-@SuppressWarnings("UnstableApiUsage")
-final class EmcSubcommandHandler {
+public final class EmcSubcommandHandler {
 
     private final Plugin plugin;
     private final MarketService market;
@@ -70,67 +65,77 @@ final class EmcSubcommandHandler {
         this.reloadCallback = reloadCallback;
     }
 
-    LiteralArgumentBuilder<CommandSourceStack> buildNode() {
-        return Commands.literal("emc")
-                .then(Commands.literal("status").executes(ctx -> {
-                    CommandSender sender = ctx.getSource().getSender();
-                    var emc = market.emc();
-                    if (emc == null) {
-                        String state = messages.raw(sender, market.config().emc().enabled() ? "emc.state-loading" : "emc.state-disabled");
-                        messages.sendArgs(sender, "emc.status-unavailable", "state", state);
-                        return 1;
-                    }
-                    long custom = emc.products().keySet().stream().filter(key -> !key.startsWith("minecraft:")).count();
-                    sender.sendMessage(messages.renderArgs(sender, "emc.status-report",
-                            "recipes", emc.recipeCount(),
-                            "atoms", emc.graph().atoms().size(),
-                            "cuts", emc.cutRecipes().size(),
-                            "vanilla", emc.products().size() - custom,
-                            "custom", custom,
-                            "build_ms", String.format(Locale.ROOT, "%.2f", emc.buildNanos() / 1_000_000.0),
-                            "fingerprint", Long.toUnsignedString(emc.fingerprint(), 16)));
-                    return 1;
-                }))
-                .then(Commands.literal("add").then(Commands.argument("item", StringArgumentType.greedyString()).executes(ctx -> {
-                    String key = normalizeEmcKey(StringArgumentType.getString(ctx, "item"));
-                    if (key == null || !(ctx.getSource().getSender() instanceof Player player)) return 0;
-                    menus.addEmcAtom(player, key);
-                    return 1;
-                })))
-                .then(Commands.literal("missing").executes(ctx -> emcMissing(ctx.getSource().getSender(), 1))
-                        .then(Commands.argument("page", IntegerArgumentType.integer(1)).executes(ctx ->
-                                emcMissing(ctx.getSource().getSender(), IntegerArgumentType.getInteger(ctx, "page")))))
-                .then(Commands.literal("need").executes(ctx -> emcItem(ctx.getSource().getSender(), "hand", false))
-                        .then(Commands.argument("item", StringArgumentType.greedyString()).executes(ctx ->
-                                emcItem(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "item"), false))))
-                .then(Commands.literal("inspect").executes(ctx -> emcItem(ctx.getSource().getSender(), "hand", true))
-                        .then(Commands.argument("item", StringArgumentType.greedyString()).executes(ctx ->
-                                emcItem(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "item"), true))))
-                .then(Commands.literal("rescan").executes(ctx -> {
-                    market.rescanRecipes();
-                    messages.send(ctx.getSource().getSender(), "emc.rescan-scheduled");
-                    return 1;
-                }))
-                .then(Commands.literal("blacklist")
-                        .then(Commands.literal("add").then(Commands.argument("key", StringArgumentType.greedyString()).executes(ctx ->
-                                emcBlacklist(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "key"), true))))
-                        .then(Commands.literal("remove").then(Commands.argument("key", StringArgumentType.greedyString()).executes(ctx ->
-                                emcBlacklist(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "key"), false)))))
-                .then(Commands.literal("override").then(Commands.argument("change", StringArgumentType.greedyString())
-                        .executes(ctx -> {
-                            var args = StringArgumentType.getString(ctx, "change").trim().split("\\s+");
-                            if (args.length != 3 || !List.of("buy", "sell").contains(args[1])
-                                    || !List.of("true", "false").contains(args[2])) {
-                                messages.send(ctx.getSource().getSender(), "emc.override-usage");
-                                return 0;
-                            }
-                            return emcOverride(ctx.getSource().getSender(), args[0], args[1], Boolean.parseBoolean(args[2]));
-                        })));
+    @Sub("emc status")
+    public void status(CommandSender sender) {
+        var emc = market.emc();
+        if (emc == null) {
+            String state = messages.raw(sender, market.config().emc().enabled() ? "emc.state-loading" : "emc.state-disabled");
+            messages.sendArgs(sender, "emc.status-unavailable", "state", state);
+            return;
+        }
+        long custom = emc.products().keySet().stream().filter(key -> !key.startsWith("minecraft:")).count();
+        sender.sendMessage(messages.renderArgs(sender, "emc.status-report",
+                "recipes", emc.recipeCount(),
+                "atoms", emc.graph().atoms().size(),
+                "cuts", emc.cutRecipes().size(),
+                "vanilla", emc.products().size() - custom,
+                "custom", custom,
+                "build_ms", String.format(Locale.ROOT, "%.2f", emc.buildNanos() / 1_000_000.0),
+                "fingerprint", Long.toUnsignedString(emc.fingerprint(), 16)));
     }
 
-    private int emcMissing(CommandSender sender, int page) {
+    @Sub("emc add")
+    public void add(CommandSender sender, @Arg(value = "item", greedy = true) String item) {
+        String key = normalizeEmcKey(item);
+        if (key == null || !(sender instanceof Player player)) return;
+        menus.addEmcAtom(player, key);
+    }
+
+    @Sub("emc missing")
+    public void missing(CommandSender sender, @Arg(value = "page", optional = true, min = 1) @Nullable Integer page) {
+        emcMissing(sender, page != null ? page : 1);
+    }
+
+    @Sub("emc need")
+    public void need(CommandSender sender, @Arg(value = "item", optional = true, greedy = true) @Nullable String item) {
+        emcItem(sender, item == null || item.isBlank() ? "hand" : item, false);
+    }
+
+    @Sub("emc inspect")
+    public void inspect(CommandSender sender, @Arg(value = "item", optional = true, greedy = true) @Nullable String item) {
+        emcItem(sender, item == null || item.isBlank() ? "hand" : item, true);
+    }
+
+    @Sub("emc rescan")
+    public void rescan(CommandSender sender) {
+        market.rescanRecipes();
+        messages.send(sender, "emc.rescan-scheduled");
+    }
+
+    @Sub("emc blacklist add")
+    public void blacklistAdd(CommandSender sender, @Arg(value = "key", greedy = true) String key) {
+        emcBlacklist(sender, key, true);
+    }
+
+    @Sub("emc blacklist remove")
+    public void blacklistRemove(CommandSender sender, @Arg(value = "key", greedy = true) String key) {
+        emcBlacklist(sender, key, false);
+    }
+
+    @Sub("emc override")
+    public void override(CommandSender sender, @Arg(value = "change", greedy = true) String change) {
+        var args = change.trim().split("\\s+");
+        if (args.length != 3 || !List.of("buy", "sell").contains(args[1])
+                || !List.of("true", "false").contains(args[2])) {
+            messages.send(sender, "emc.override-usage");
+            return;
+        }
+        emcOverride(sender, args[0], args[1], Boolean.parseBoolean(args[2]));
+    }
+
+    private void emcMissing(CommandSender sender, int page) {
         var emc = market.emc();
-        if (emc == null) return 0;
+        if (emc == null) return;
         var advice = emc.advice();
         int start = (int) Math.min((page - 1L) * 10, advice.size());
         String sep = messages.raw(sender, "common.list-separator");
@@ -146,26 +151,25 @@ final class EmcSubcommandHandler {
             }
             sender.sendMessage(line);
         }
-        return 1;
     }
 
-    private int emcItem(CommandSender sender, String key, boolean inspect) {
+    private void emcItem(CommandSender sender, String key, boolean inspect) {
         var emc = market.emc();
-        if (emc == null) return 0;
+        if (emc == null) return;
         if (key.equals("hand")) {
-            if (!(sender instanceof Player player)) return 0;
+            if (!(sender instanceof Player player)) return;
             key = BukkitRecipeScanner.itemKey(player.getInventory().getItemInMainHand());
         } else key = normalizeEmcKey(key);
-        if (key == null) return 0;
+        if (key == null) return;
         if (!inspect) {
             sender.sendMessage(messages.renderArgs(sender, "emc.need-header", "key", key));
             sendIngredients(sender, emc, key, "", new HashSet<>(), new int[]{60});
-            return 1;
+            return;
         }
         var product = emc.catalog().findProduct("emc", key);
         if (product == null) {
             messages.sendArgs(sender, "emc.inspect-none", "key", key);
-            return 0;
+            return;
         }
         sender.sendMessage(messages.renderArgs(sender, "emc.inspect-header", "key", key));
         for (var plan : emc.products().get(key)) {
@@ -194,7 +198,6 @@ final class EmcSubcommandHandler {
         sender.sendMessage(messages.renderArgs(sender, "emc.inspect-conditions",
                 "buy", product.buyConditionRaw(),
                 "sell", product.sellConditionRaw()));
-        return 1;
     }
 
     private String formatQuoteSummary(@Nullable EconomyLedgerService ledger, TradeQuote quote) {
@@ -246,13 +249,13 @@ final class EmcSubcommandHandler {
         }
     }
 
-    private int emcBlacklist(CommandSender sender, String raw, boolean add) {
+    private void emcBlacklist(CommandSender sender, String raw, boolean add) {
         String explicit = raw.startsWith("recipe/") ? "recipes" : raw.startsWith("item/") ? "items" : null;
         String key = normalizeEmcKey(explicit == null ? raw : raw.substring(raw.indexOf('/') + 1));
-        if (key == null) return 0;
+        if (key == null) return;
         var emc = market.emc();
         var path = plugin.getDataFolder().toPath().resolve("config.yml");
-        return updateEmcYamlAsync(sender, path, yaml -> {
+        updateEmcYamlAsync(sender, path, yaml -> {
             String target = explicit;
             if (target == null) {
                 if (!add) {
@@ -269,9 +272,9 @@ final class EmcSubcommandHandler {
         });
     }
 
-    private int emcOverride(CommandSender sender, String raw, String side, boolean allow) {
+    private void emcOverride(CommandSender sender, String raw, String side, boolean allow) {
         String key = normalizeEmcKey(raw);
-        if (key == null) return 0;
+        if (key == null) return;
         var file = plugin.getDataFolder().toPath().resolve("settings/emc_overrides.yml");
         EmcOverridesStore.updateAsync(file,
                 yaml -> yaml.set(EmcOverridesStore.path("derived-overrides", key, "can-" + side), allow),
@@ -280,24 +283,21 @@ final class EmcSubcommandHandler {
                     messages.sendArgs(sender, "emc.override-updated", "key", key, "side", side, "allow", allow);
                 },
                 plugin.getLogger());
-        return 1;
     }
 
-    private int updateEmcYamlAsync(CommandSender sender, Path file, Consumer<YamlConfiguration> change) {
+    private void updateEmcYamlAsync(CommandSender sender, Path file, Consumer<ShopYamlDoc> change) {
         Thread.startVirtualThread(() -> {
-            var yaml = new YamlConfiguration();
             try {
-                if (Files.exists(file)) yaml.load(file.toFile());
+                ShopYamlDoc yaml = ShopYamlDoc.load(file);
                 change.accept(yaml);
-                yaml.save(file.toFile());
+                yaml.saveAtomic(file);
                 reloadCallback.run();
                 messages.send(sender, "emc.config-saved");
-            } catch (IOException | InvalidConfigurationException ex) {
+            } catch (IOException ex) {
                 messages.sendArgs(sender, "emc.config-save-failed",
                         "error", ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
             }
         });
-        return 1;
     }
 
     static @Nullable String normalizeEmcKey(String key) {

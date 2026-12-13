@@ -4,7 +4,7 @@ import com.aether.economy.MoneyMath128;
 import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.hologram.HologramDisplayOptions;
-import com.aether.hologram.HologramManager;
+import com.aether.hologram.HologramViewController;
 import com.aether.hologram.InteractionHologram;
 import com.aether.hologram.ItemHologram;
 import com.aether.hologram.TextHologram;
@@ -17,10 +17,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.UUID;
@@ -44,9 +42,8 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
     private record ShopVisualSet(String textId, String itemId, String hitId, TextHologram text, ItemHologram item, InteractionHologram hit) {}
 
     private final Plugin plugin;
-    private final HologramManager holograms;
+    private final HologramViewController controller;
     private final PacketInteractionRouter<UUID> interactionRouter;
-    private final @Nullable PaperChunkVisibilityBridge.Handle bridgeHandle;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private final ShopMessages messages;
     private final double viewDistance;
@@ -64,10 +61,9 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
         this.viewDistance = Math.max(8.0, viewDistance);
         this.messages = Objects.requireNonNull(messages, "messages");
         this.ledgerSupplier = Objects.requireNonNull(ledgerSupplier, "ledgerSupplier");
-        this.holograms = new HologramManager();
-        this.holograms.configureVisibility(this.viewDistance, 1.5, 4.0);
-        PaperChunkVisibilityBridge bridge = PaperChunkVisibilityBridge.sharedOrLocal(plugin);
-        this.bridgeHandle = this.holograms.attach(plugin, bridge);
+        this.controller = new HologramViewController();
+        this.controller.manager().configureVisibility(this.viewDistance, 1.5, 4.0);
+        this.controller.start(plugin, PaperChunkVisibilityBridge.sharedOrLocal(plugin), 0L);
         this.interactionRouter = PacketInteractionRouter.sharedOrLocal(plugin, 180L, clickHandler);
     }
 
@@ -85,6 +81,7 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
         HologramDisplayOptions textOpts = HologramDisplayOptions.DEFAULT
                 .withScale(0.75f)
                 .withBackground(0x88101420);
+        var holograms = controller.manager();
         TextHologram text = new TextHologram(
                 prefix + "text", holograms.allocateEntityId(),
                 shop.world(), cx, cy + 1.85, cz, textOpts, formatText(shop)
@@ -108,9 +105,9 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
         ).bindRouter(interactionRouter, id);
         hit.viewDistance(viewDistance);
 
-        holograms.register(text);
-        holograms.register(item);
-        holograms.register(hit);
+        controller.registerStatic(text);
+        controller.registerStatic(item);
+        controller.registerStatic(hit);
         active.put(id, new ShopVisualSet(text.id(), item.id(), hit.id(), text, item, hit));
     }
 
@@ -121,16 +118,16 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
         if (set == null) {
             return;
         }
-        set.text().setText(formatText(shop), holograms.dispatcher());
+        set.text().setText(formatText(shop), controller.manager().dispatcher());
     }
 
     @Override
     public void onShopDeactivated(UUID shopId) {
         ShopVisualSet set = active.remove(shopId);
         if (set == null) return;
-        holograms.unregister(set.textId());
-        holograms.unregister(set.itemId());
-        holograms.unregister(set.hitId());
+        controller.unregister(set.textId());
+        controller.unregister(set.itemId());
+        controller.unregister(set.hitId());
     }
 
     /** Gently advances client-side interpolated yaw rotation ONLY for active shops that currently have viewers. */
@@ -138,7 +135,7 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
         if (active.isEmpty()) return;
         float nextYaw = (currentSpinYaw + (float) (Math.PI / 4.0)) % (float) (Math.PI * 2.0);
         currentSpinYaw = nextYaw;
-        var dispatcher = holograms.dispatcher();
+        var dispatcher = controller.manager().dispatcher();
         for (ShopVisualSet set : active.values()) {
             if (!set.item().viewers().isEmpty()) {
                 set.item().spinYaw(nextYaw, interpolationTicks, dispatcher);
@@ -192,10 +189,7 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
         for (UUID id : java.util.List.copyOf(active.keySet())) {
             onShopDeactivated(id);
         }
-        holograms.clear();
+        controller.close();
         interactionRouter.close();
-        if (bridgeHandle != null) {
-            bridgeHandle.close();
-        }
     }
 }

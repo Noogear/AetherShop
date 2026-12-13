@@ -1,5 +1,7 @@
 package com.aether.shop.plugin.cmd;
 
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Sub;
 import com.aether.economy.MoneyMath128;
 import com.aether.shop.engine.pricing.EconomySimulator;
 import com.aether.shop.engine.pricing.ProgressiveSellSchedule;
@@ -9,13 +11,11 @@ import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.ui.AdminShopEditor;
 import com.aether.shop.plugin.ui.ShopMenus;
 import com.aether.text.TagArgs;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import io.papermc.paper.command.brigadier.Commands;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,18 +23,16 @@ import java.util.Locale;
 import java.util.function.Function;
 
 /**
- * Handles the {@code /ashop} administrative Brigadier command tree (workbench, add, promo, stock,
- * reload, edit, metrics, EMC, and economy simulation).
+ * Handles the {@code /ashop} administrative command tree attached via {@code aether-command}
+ * (workbench, add, promo, stock, reload, edit, metrics, and economy simulation).
  */
-@SuppressWarnings("UnstableApiUsage")
-final class AdminSubcommandHandler {
+public final class AdminSubcommandHandler {
 
     private final Plugin plugin;
     private final MarketService market;
     private final AdminShopEditor adminEditor;
     private final ShopMenus menus;
     private final ShopMessages messages;
-    private final EmcSubcommandHandler emcHandler;
     private final Runnable reloadCallback;
     private final Function<CommandSender, Player> requirePlayer;
 
@@ -44,7 +42,6 @@ final class AdminSubcommandHandler {
             AdminShopEditor adminEditor,
             ShopMenus menus,
             ShopMessages messages,
-            EmcSubcommandHandler emcHandler,
             Runnable reloadCallback,
             Function<CommandSender, Player> requirePlayer
     ) {
@@ -53,122 +50,83 @@ final class AdminSubcommandHandler {
         this.adminEditor = adminEditor;
         this.menus = menus;
         this.messages = messages;
-        this.emcHandler = emcHandler;
         this.reloadCallback = reloadCallback;
         this.requirePlayer = requirePlayer;
     }
 
-    void register(Commands cmds) {
-        cmds.register(Commands.literal("ashop")
-                .requires(src -> src.getSender().hasPermission("aethershop.admin"))
-                .executes(ctx -> {
-                    Player p = requirePlayer.apply(ctx.getSource().getSender());
-                    if (p != null) menus.openAdminWorkbench(p, null, "shops");
-                    return 1;
-                })
-                .then(Commands.literal("admin")
-                        .executes(ctx -> {
-                            Player p = requirePlayer.apply(ctx.getSource().getSender());
-                            if (p != null) menus.openAdminWorkbench(p, null, "shops");
-                            return 1;
-                        })
-                        .then(Commands.argument("shopId", StringArgumentType.word())
-                                .suggests((ctx, b) -> {
-                                    market.catalog().shops().keySet().forEach(b::suggest);
-                                    return b.buildFuture();
-                                })
-                                .executes(ctx -> {
-                                    Player p = requirePlayer.apply(ctx.getSource().getSender());
-                                    if (p != null) menus.openAdminWorkbench(p, StringArgumentType.getString(ctx, "shopId"), "products");
-                                    return 1;
-                                })))
-                .then(Commands.literal("add")
-                        .then(Commands.argument("shopId", StringArgumentType.word())
-                                .suggests((ctx, b) -> {
-                                    market.catalog().shops().keySet().forEach(b::suggest);
-                                    return b.buildFuture();
-                                })
-                                .executes(ctx -> {
-                                    Player p = requirePlayer.apply(ctx.getSource().getSender());
-                                    if (p != null) {
-                                        String sid = StringArgumentType.getString(ctx, "shopId");
-                                        adminEditor.openAddProductDialog(p, sid, p.getInventory().getItemInMainHand(), null);
-                                    }
-                                    return 1;
-                                })))
-                .then(Commands.literal("promo")
-                        .then(Commands.argument("poolId", StringArgumentType.word())
-                                .suggests((ctx, b) -> {
-                                    market.pools().keySet().forEach(b::suggest);
-                                    return b.buildFuture();
-                                })
-                                .then(Commands.argument("discountPct", IntegerArgumentType.integer(0, 80))
-                                        .executes(ctx -> {
-                                            applyPromoCmd(ctx.getSource().getSender(),
-                                                    StringArgumentType.getString(ctx, "poolId"),
-                                                    IntegerArgumentType.getInteger(ctx, "discountPct"), 4);
-                                            return 1;
-                                        })
-                                        .then(Commands.argument("hours", IntegerArgumentType.integer(0, 720))
-                                                .executes(ctx -> {
-                                                    applyPromoCmd(ctx.getSource().getSender(),
-                                                            StringArgumentType.getString(ctx, "poolId"),
-                                                            IntegerArgumentType.getInteger(ctx, "discountPct"),
-                                                            IntegerArgumentType.getInteger(ctx, "hours"));
-                                                    return 1;
-                                                })))))
-                .then(Commands.literal("stock")
-                        .then(Commands.argument("poolId", StringArgumentType.word())
-                                .suggests((ctx, b) -> {
-                                    market.pools().keySet().forEach(b::suggest);
-                                    return b.buildFuture();
-                                })
-                                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 10_000_000))
-                                        .executes(ctx -> {
-                                            String pid = StringArgumentType.getString(ctx, "poolId");
-                                            int amt = IntegerArgumentType.getInteger(ctx, "amount");
-                                            boolean ok = market.setPoolStock(pid, amt);
-                                            CommandSender sender = ctx.getSource().getSender();
-                                            if (ok) {
-                                                messages.sendArgs(sender, "admin.pool-stock-updated", "pool", pid, "stock", amt);
-                                            } else {
-                                                messages.sendArgs(sender, "promo.pool-not-found", "pool", pid);
-                                            }
-                                            return 1;
-                                        }))))
-                .then(Commands.literal("reload").executes(ctx -> {
-                    reloadCallback.run();
-                    messages.send(ctx.getSource().getSender(), "common.reloaded");
-                    return 1;
-                }))
-                .then(Commands.literal("edit").executes(ctx -> {
-                    Player p = requirePlayer.apply(ctx.getSource().getSender());
-                    if (p != null) {
-                        boolean on = adminEditor.toggleEditMode(p.getUniqueId());
-                        messages.send(p, on ? "admin.edit-on" : "admin.edit-off");
-                    }
-                    return 1;
-                }))
-                .then(Commands.literal("metrics").executes(ctx -> {
-                    menus.sendMetricsReport(ctx.getSource().getSender());
-                    return 1;
-                }))
-                .then(emcHandler.buildNode())
-                .then(Commands.literal("simulate")
-                        .then(Commands.argument("days", IntegerArgumentType.integer(1, 180))
-                                .executes(ctx -> {
-                                    runSimulationAsync(ctx.getSource().getSender(),
-                                            IntegerArgumentType.getInteger(ctx, "days"), 100);
-                                    return 1;
-                                })
-                                .then(Commands.argument("players", IntegerArgumentType.integer(5, 2000))
-                                        .executes(ctx -> {
-                                            runSimulationAsync(ctx.getSource().getSender(),
-                                                    IntegerArgumentType.getInteger(ctx, "days"),
-                                                    IntegerArgumentType.getInteger(ctx, "players"));
-                                            return 1;
-                                        }))))
-                .build(), messages.raw("commands.desc.ashop", ""), List.of("aethershop"));
+    @Sub("")
+    public void root(CommandSender sender) {
+        Player p = requirePlayer.apply(sender);
+        if (p != null) menus.openAdminWorkbench(p, null, "shops");
+    }
+
+    @Sub("admin")
+    public void admin(CommandSender sender, @Arg(value = "shopId", optional = true, suggest = "shops") @Nullable String shopId) {
+        Player p = requirePlayer.apply(sender);
+        if (p == null) return;
+        if (shopId == null || shopId.isBlank()) menus.openAdminWorkbench(p, null, "shops");
+        else menus.openAdminWorkbench(p, shopId, "products");
+    }
+
+    @Sub("add")
+    public void add(CommandSender sender, @Arg(value = "shopId", suggest = "shops") String shopId) {
+        Player p = requirePlayer.apply(sender);
+        if (p != null) {
+            adminEditor.openAddProductDialog(p, shopId, p.getInventory().getItemInMainHand(), null);
+        }
+    }
+
+    @Sub("promo")
+    public void promo(
+            CommandSender sender,
+            @Arg(value = "poolId", suggest = "pools") String poolId,
+            @Arg(value = "discountPct", min = 0, max = 80) int discountPct,
+            @Arg(value = "hours", optional = true, min = 0, max = 720) @Nullable Integer hours
+    ) {
+        applyPromoCmd(sender, poolId, discountPct, hours != null ? hours : 4);
+    }
+
+    @Sub("stock")
+    public void stock(
+            CommandSender sender,
+            @Arg(value = "poolId", suggest = "pools") String poolId,
+            @Arg(value = "amount", min = 1, max = 10_000_000) int amount
+    ) {
+        boolean ok = market.setPoolStock(poolId, amount);
+        if (ok) {
+            messages.sendArgs(sender, "admin.pool-stock-updated", "pool", poolId, "stock", amount);
+        } else {
+            messages.sendArgs(sender, "promo.pool-not-found", "pool", poolId);
+        }
+    }
+
+    @Sub("reload")
+    public void reload(CommandSender sender) {
+        reloadCallback.run();
+        messages.send(sender, "common.reloaded");
+    }
+
+    @Sub("edit")
+    public void edit(CommandSender sender) {
+        Player p = requirePlayer.apply(sender);
+        if (p != null) {
+            boolean on = adminEditor.toggleEditMode(p.getUniqueId());
+            messages.send(p, on ? "admin.edit-on" : "admin.edit-off");
+        }
+    }
+
+    @Sub("metrics")
+    public void metrics(CommandSender sender) {
+        menus.sendMetricsReport(sender);
+    }
+
+    @Sub("simulate")
+    public void simulate(
+            CommandSender sender,
+            @Arg(value = "days", min = 1, max = 180) int days,
+            @Arg(value = "players", optional = true, min = 5, max = 2000) @Nullable Integer players
+    ) {
+        runSimulationAsync(sender, days, players != null ? players : 100);
     }
 
     private void runSimulationAsync(CommandSender sender, int days, int players) {

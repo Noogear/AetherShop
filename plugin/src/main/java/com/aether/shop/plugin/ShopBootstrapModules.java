@@ -284,12 +284,12 @@ final class ShopBootstrapModules {
         );
         if (placeholderHandle != null) ctx.track(placeholderHandle);
 
-        new ShopCommands(
+        ctx.track(new ShopCommands(
                 plugin, marketService, transactionPipeline, playerShopService,
                 auctionHouseService, buyOrderService, escrowService,
                 sellBasketService, adminEditor, shopMenus, shopMessages,
                 this::resolveLedger, plugin::reloadPlugin
-        ).register();
+        )).register();
 
         ctx.onReload(() -> ReloadPrepared.of(() -> {
             if (worthOverlay != null) {

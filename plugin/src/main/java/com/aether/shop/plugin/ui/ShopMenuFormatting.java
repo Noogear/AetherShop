@@ -411,13 +411,13 @@ final class ShopMenuFormatting {
 
     static String resolvePlayerName(UUID uuid) {
         if (Bukkit.getServer() == null) return uuid.toString().substring(0, 8);
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) return online.getName();
         PlayerIdentityCache cache = AetherServices.find(PlayerIdentityCache.class);
         if (cache != null) {
             return cache.nameOrShortUuid(uuid);
         }
-        OfflinePlayer op = Bukkit.getOfflinePlayer(uuid);
-        String name = op.getName();
-        return (name != null && !name.isBlank()) ? name : uuid.toString().substring(0, 8);
+        return uuid.toString().substring(0, 8);
     }
 
     String resolveShopTitle(Player viewer, ShopDsl.ShopSpec shop) {

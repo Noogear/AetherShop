@@ -8,8 +8,7 @@ import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.YamlConfiguration;
+import com.aether.shop.plugin.config.ShopYamlDoc;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -94,7 +93,7 @@ public final class AdminShopEditor {
                         try {
                             Path file = dataDir.resolve("shops").resolve(rawId + ".yml");
                             Files.createDirectories(file.getParent());
-                            YamlConfiguration yml = new YamlConfiguration();
+                            ShopYamlDoc yml = ShopYamlDoc.empty();
                             yml.set("shop-id", rawId);
                             yml.set("title", title);
                             yml.set("rows", rows);
@@ -102,7 +101,7 @@ public final class AdminShopEditor {
                             yml.set("sort-order", 100);
                             if (!perm.isEmpty()) yml.set("permission", perm);
                             yml.createSection("products");
-                            yml.save(file.toFile());
+                            yml.save(file);
                             onCatalogMutated.run();
                             admin.getScheduler().run(plugin, _ -> {
                                 messages.send(admin, "admin.shop-created", ShopMessages.tag("shop", rawId));
@@ -290,9 +289,9 @@ public final class AdminShopEditor {
                             Path file = shop.sourceFile() != null
                                     ? shop.sourceFile()
                                     : dataDir.resolve("shops").resolve(shopId + ".yml");
-                            YamlConfiguration yml = Files.isRegularFile(file)
-                                    ? YamlConfiguration.loadConfiguration(file.toFile())
-                                    : new YamlConfiguration();
+                            ShopYamlDoc yml = Files.isRegularFile(file)
+                                    ? ShopYamlDoc.load(file)
+                                    : ShopYamlDoc.empty();
                             if (!yml.contains("shop-id")) yml.set("shop-id", shopId);
                             String bp = "products." + finalProdId;
                             yml.set(bp + ".slot", slot);
@@ -333,7 +332,7 @@ public final class AdminShopEditor {
                                                 : java.util.Map.of("currency", market.activeCurrencyId(), "amount", "{pool.sell_quote}")
                                 ));
                             }
-                            yml.save(file.toFile());
+                            yml.save(file);
 
                             // Cleanly remove demoted atom entries from shops/*.yml (zero zombie pools on restart!)
                             java.util.Map<String, String> demotedFromPools = new java.util.LinkedHashMap<>();
@@ -341,7 +340,7 @@ public final class AdminShopEditor {
                                 for (var s : market.configuredCatalog().shops().values()) {
                                     if (s.sourceFile() == null || !Files.isRegularFile(s.sourceFile())) continue;
                                     boolean dirty = false;
-                                    YamlConfiguration sy = YamlConfiguration.loadConfiguration(s.sourceFile().toFile());
+                                    ShopYamlDoc sy = ShopYamlDoc.load(s.sourceFile());
                                     for (var p : s.products().values()) {
                                         String pk = com.aether.shop.plugin.emc.BukkitRecipeScanner.itemKey(p.displayItem());
                                         if (finalDownstreamListed.contains(pk)) {
@@ -350,7 +349,7 @@ public final class AdminShopEditor {
                                             dirty = true;
                                         }
                                     }
-                                    if (dirty) sy.save(s.sourceFile().toFile());
+                                    if (dirty) sy.save(s.sourceFile());
                                 }
                             }
 
@@ -459,9 +458,9 @@ public final class AdminShopEditor {
                         ? shop.sourceFile()
                         : dataDir.resolve("shops").resolve(shopId + ".yml");
                 if (!Files.isRegularFile(file)) return;
-                YamlConfiguration yml = YamlConfiguration.loadConfiguration(file.toFile());
+                ShopYamlDoc yml = ShopYamlDoc.load(file);
                 yml.set("products." + productId, null);
-                yml.save(file.toFile());
+                yml.save(file);
                 onCatalogMutated.run();
                 admin.getScheduler().run(plugin, _ -> {
                     messages.send(admin, "admin.product-removed",
@@ -486,9 +485,9 @@ public final class AdminShopEditor {
                             Path file = shop.sourceFile() != null
                                     ? shop.sourceFile()
                                     : dataDir.resolve("shops").resolve(prod.shopId() + ".yml");
-                            YamlConfiguration yml = YamlConfiguration.loadConfiguration(file.toFile());
+                            ShopYamlDoc yml = ShopYamlDoc.load(file);
                             yml.set("products." + prod.productId() + ".slot", nextSlot);
-                            yml.save(file.toFile());
+                            yml.save(file);
                             onCatalogMutated.run();
                             admin.getScheduler().run(plugin, _ -> {
                                 messages.send(admin, "admin.product-moved",
@@ -574,11 +573,10 @@ public final class AdminShopEditor {
                                 secPath = "pools." + poolId;
                             }
                             Files.createDirectories(file.getParent());
-                            YamlConfiguration yml = Files.isRegularFile(file)
-                                    ? YamlConfiguration.loadConfiguration(file.toFile())
-                                    : new YamlConfiguration();
-                            ConfigurationSection sec = yml.getConfigurationSection(secPath);
-                            if (sec == null) sec = yml.createSection(secPath);
+                            ShopYamlDoc yml = Files.isRegularFile(file)
+                                    ? ShopYamlDoc.load(file)
+                                    : ShopYamlDoc.empty();
+                            ShopYamlDoc sec = yml.createSection(secPath);
                             sec.set("curve", curve);
                             sec.set("base-value", base);
                             sec.set("min-value", min);
@@ -592,7 +590,7 @@ public final class AdminShopEditor {
                                 if (!sec.contains("mean-reversion.surplus-half-life")) sec.set("mean-reversion.surplus-half-life", "12h");
                                 if (!sec.contains("mean-reversion.deficit-half-life")) sec.set("mean-reversion.deficit-half-life", "2h");
                             }
-                            yml.save(file.toFile());
+                            yml.save(file);
                             onCatalogMutated.run();
                             admin.getScheduler().run(plugin, _ -> messages.send(
                                     admin, "admin.pool-saved", ShopMessages.tag("pool", poolId)), null);
@@ -628,7 +626,7 @@ public final class AdminShopEditor {
                                 ? sp.sourceFile()
                                 : dataDir.resolve("shops").resolve(prod.shopId() + ".yml");
                         if (!Files.isRegularFile(file)) return;
-                        YamlConfiguration yml = YamlConfiguration.loadConfiguration(file.toFile());
+                        ShopYamlDoc yml = ShopYamlDoc.load(file);
                         String basePath = "products." + prod.productId();
                         yml.set(basePath + ".slot", (int) Math.clamp(parseLong(values.get("slot"), prod.slot()), 0L, 44L));
                         yml.set(basePath + ".limits.player.buy", parseLong(values.get("p_buy"), prod.limits().player().maxBuy()));
@@ -642,7 +640,7 @@ public final class AdminShopEditor {
                         List<String> onSellLines = splitActionLines(values.get("on_sell"));
                         yml.set(basePath + ".on-buy", onBuyLines.isEmpty() ? null : onBuyLines);
                         yml.set(basePath + ".on-sell", onSellLines.isEmpty() ? null : onSellLines);
-                        yml.save(file.toFile());
+                        yml.save(file);
                         onCatalogMutated.run();
                         admin.getScheduler().run(plugin, _ -> messages.send(
                                 admin, "admin.product-updated", ShopMessages.tag("id", prod.qualifiedId())), null);

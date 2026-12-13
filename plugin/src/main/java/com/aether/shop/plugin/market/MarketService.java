@@ -15,12 +15,12 @@ import com.aether.shop.engine.pricing.LiquidityPool;
 import com.aether.shop.engine.pricing.MaxSellSolver;
 import com.aether.shop.engine.pricing.RotationWindow;
 import com.aether.shop.plugin.config.ShopPluginConfig;
+import com.aether.shop.plugin.config.ShopYamlDoc;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.emc.BukkitRecipeScanner;
 import com.aether.shop.plugin.emc.EmcCatalog;
 import com.aether.shop.plugin.storage.ShopDatabase;
 import com.aether.shop.plugin.storage.ShopTables;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -192,7 +192,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI, Aut
     }
 
     public EmcCatalog buildEmc(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
-                               ShopPluginConfig settings, YamlConfiguration overrides) {
+                               ShopPluginConfig settings, ShopYamlDoc overrides) {
         return catalogLifecycle.buildEmc(base, scan, settings, overrides);
     }
 
@@ -379,6 +379,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI, Aut
     @Override
     public void close() {
         shutdownWorthDebouncer();
+        com.aether.shop.plugin.emc.EmcOverridesStore.awaitPendingWrites();
     }
 
     // ==================== Package-Private Collaborator Hooks ====================

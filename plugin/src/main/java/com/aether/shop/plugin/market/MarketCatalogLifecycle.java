@@ -6,6 +6,7 @@ import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.shop.engine.pricing.LiquidityPool;
 import com.aether.shop.plugin.config.ShopPluginConfig;
+import com.aether.shop.plugin.config.ShopYamlDoc;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.emc.BukkitRecipeScanner;
 import com.aether.shop.plugin.emc.EmcCatalog;
@@ -17,7 +18,6 @@ import com.aether.shop.plugin.storage.MarketStateRowTable;
 import com.aether.shop.plugin.storage.PlayerLimitRowTable;
 import com.aether.shop.plugin.storage.RotationRowTable;
 import com.aether.shop.plugin.storage.ShopTables;
-import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -44,7 +44,7 @@ final class MarketCatalogLifecycle {
     }
 
     EmcCatalog buildEmc(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
-                        ShopPluginConfig settings, YamlConfiguration overrides) {
+                        ShopPluginConfig settings, ShopYamlDoc overrides) {
         return EmcCatalog.build(base, scan, settings.emc(), overrides, market.actionRegistry(), market.logger());
     }
 

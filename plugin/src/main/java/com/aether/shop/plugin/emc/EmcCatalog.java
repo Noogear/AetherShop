@@ -10,9 +10,9 @@ import com.aether.shop.engine.emc.RecipeGraphEngine.Atom;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Plan;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Recipe;
 import com.aether.shop.engine.pricing.ProgressiveSellSchedule;
+import com.aether.shop.plugin.config.ShopYamlDoc;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import org.bukkit.Material;
-import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.util.*;
 import java.util.logging.Logger;
@@ -37,12 +37,12 @@ public record EmcCatalog(
     public static final String SHOP = "emc";
 
     public static EmcCatalog build(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
-                                   EmcConfig config, YamlConfiguration overrides, Logger logger) {
+                                   EmcConfig config, ShopYamlDoc overrides, Logger logger) {
         return build(base, scan, config, overrides, Action.Registry.core(), logger);
     }
 
     public static EmcCatalog build(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
-                                   EmcConfig config, YamlConfiguration overrides,
+                                   EmcConfig config, ShopYamlDoc overrides,
                                    Action.Registry actionRegistry, Logger logger) {
         Action.Registry actions = actionRegistry != null ? actionRegistry : Action.Registry.core();
         long start = System.nanoTime();
@@ -55,13 +55,13 @@ public record EmcCatalog(
         Map<String, Atom> atoms = new HashMap<>();
         Map<String, String> demoted = new TreeMap<>();
         Map<String, String> demotedPools = new HashMap<>();
-        var demotionSettings = overrides.getConfigurationSection("demoted-atoms");
+        var demotionSettings = overrides.section("demoted-atoms");
         if (demotionSettings != null) {
-            for (String key : demotionSettings.getKeys(false)) {
+            for (String key : demotionSettings.keys()) {
                 if (demotionSettings.isString(key)) {
                     demoted.put(key, demotionSettings.getString(key));
-                } else if (demotionSettings.isConfigurationSection(key)) {
-                    var sub = demotionSettings.getConfigurationSection(key);
+                } else if (demotionSettings.isSection(key)) {
+                    var sub = demotionSettings.section(key);
                     if (sub != null) {
                         String upstream = sub.getString("upstream");
                         if (upstream != null && !upstream.isBlank()) demoted.put(key, upstream);

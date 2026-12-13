@@ -2,6 +2,7 @@ package com.aether.shop.plugin.emc;
 
 import com.aether.shop.engine.emc.RecipeGraphEngine;
 import com.aether.shop.plugin.config.ShopPluginConfig;
+import com.aether.shop.plugin.config.ShopYamlDoc;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import org.bukkit.Bukkit;
@@ -140,7 +141,7 @@ public final class LateRecipeDiscoveryCoordinator implements Listener {
                     plugin.getLogger().warning("EMC 构建失败 " + ex.getMessage());
                 }
             });
-        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException | RuntimeException ex) {
+        } catch (IOException | RuntimeException ex) {
             plugin.getLogger().warning("EMC 配方扫描失败 " + ex.getMessage());
         }
     }
@@ -151,7 +152,7 @@ public final class LateRecipeDiscoveryCoordinator implements Listener {
      */
     private boolean addCookingCuts(ShopDsl.ShopCatalog base, ShopPluginConfig config,
                                    BukkitRecipeScanner.Scan source, Set<String> cuts,
-                                   org.bukkit.configuration.file.YamlConfiguration settings) {
+                                   ShopYamlDoc settings) {
         var configured = new HashSet<String>();
         base.shops().values().stream()
                 .filter(shop -> !config.emc().exempt().contains(shop.shopId()) && !EmcCatalog.SHOP.equals(shop.shopId()))

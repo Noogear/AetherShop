@@ -396,11 +396,11 @@ public final class PlayerShopListener implements Listener {
 
     private void openTrustDialog(Player player, PlayerShopService.PlayerShop shop) {
         String sep = dialogs.raw(player, "common.list-separator");
+        var identityCache = com.aether.runtime.PlayerIdentityCache.sharedOrLocal(plugin);
         StringBuilder curNames = new StringBuilder();
         for (UUID u : shop.trustedUuids()) {
             if (!curNames.isEmpty()) curNames.append(sep);
-            var op = Bukkit.getOfflinePlayer(u);
-            curNames.append(op.getName() != null ? op.getName() : u.toString().substring(0, 8));
+            curNames.append(identityCache.nameOrShortUuid(u));
         }
         dialogs.open(player, "pshop_trust", Map.of("members", curNames.isEmpty()
                         ? dialogs.raw(player, "ui-dialogs.common.none") : curNames.toString()),
@@ -410,7 +410,14 @@ public final class PlayerShopListener implements Listener {
                     String name = context.submission().require("target", String.class).strip();
                     if (name.isEmpty()) return;
                     Player online = Bukkit.getPlayerExact(name);
-                    UUID targetId = online != null ? online.getUniqueId() : Bukkit.getOfflinePlayer(name).getUniqueId();
+                    UUID targetId = online != null ? online.getUniqueId() : identityCache.findUuid(name).orElseGet(() -> {
+                        var cached = Bukkit.getOfflinePlayerIfCached(name);
+                        return cached != null ? cached.getUniqueId() : null;
+                    });
+                    if (targetId == null) {
+                        messages.send(player, "common.action-failed", ShopMessages.tag("code", "PLAYER_NOT_FOUND"));
+                        return;
+                    }
                     var res = "remove".equals(actionId)
                             ? shops.removeTrusted(player, shop.shopId(), targetId, admin)
                             : shops.addTrusted(player, shop.shopId(), targetId, admin);

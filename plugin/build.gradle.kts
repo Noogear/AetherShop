@@ -22,6 +22,7 @@ dependencies {
     compileOnly(libs.aether.protection)
     compileOnly(libs.aether.database)
     compileOnly(libs.aether.config)
+    compileOnly(libs.aether.command)
 
     compileOnly(libs.paper.api)
     compileOnly(libs.packetevents.spigot)
@@ -48,6 +49,7 @@ dependencies {
     testImplementation(libs.aether.protection)
     testImplementation(libs.aether.database)
     testImplementation(libs.aether.config)
+    testImplementation(libs.aether.command)
     testImplementation(libs.paper.api)
     testImplementation(libs.fastutil)
     testImplementation(libs.caffeine)

@@ -23,7 +23,7 @@ import com.aether.shop.engine.emc.RecipeGraphEngine.Input;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Recipe;
 import com.aether.shop.plugin.emc.BukkitRecipeScanner.Scan;
 import com.aether.shop.plugin.emc.BukkitRecipeScanner;
-import org.bukkit.configuration.file.YamlConfiguration;
+import com.aether.shop.plugin.emc.EmcOverridesStore;
 import com.aether.shop.plugin.auction.AuctionHouseService;
 import com.aether.shop.plugin.config.ShopPluginConfig;
 import com.aether.shop.plugin.dsl.ShopDsl;
@@ -226,7 +226,7 @@ class ShopPluginTest {
                     List.of(new Input(9, List.of(BukkitRecipeScanner.itemKey(diamond.displayItem())))),
                     Map.of(), false, true, 0, "decor", "");
             var scan = new Scan(List.of(recipe), Map.of(recipe.output(), block), 123L, List.of());
-            market.publishEmc(base, market.buildEmc(base, scan, cfg, new YamlConfiguration()));
+            market.publishEmc(base, market.buildEmc(base, scan, cfg, EmcOverridesStore.empty()));
             var derived = market.catalog().findProduct("emc", recipe.output());
             assertNotNull(derived);
             assertEquals(diamond.buyConditionRaw(), derived.buyConditionRaw());
@@ -264,14 +264,14 @@ class ShopPluginTest {
         var item = new ShopDsl.ItemEntry(null, null, org.bukkit.Material.IRON_INGOT, null, 1,
                 ItemSignature.MatchPolicy.CUSTOM_ID, 1);
         var complete = new Scan(List.of(ore), Map.of(iron, item), 2L, List.of());
-        var overrides = new YamlConfiguration();
-        overrides.set("demoted-atoms." + iron, raw);
+        var overrides = EmcOverridesStore.empty();
+        overrides.set(EmcOverridesStore.path("demoted-atoms", iron), raw);
         double after;
         try (ShopDatabase db = new ShopDatabase(dir)) {
             var market = new MarketService(dir, db, cfg, () -> ledger, () -> progression, null, null);
             var base = market.configuredCatalog();
             var sealed = new Scan(List.of(), Map.of(iron, item), 1L, List.of(ore));
-            market.publishEmc(base, market.buildEmc(base, sealed, cfg, new YamlConfiguration()));
+            market.publishEmc(base, market.buildEmc(base, sealed, cfg, EmcOverridesStore.empty()));
             assertNotNull(market.catalog().findProduct("demo_minerals", "iron_ingot"));
             assertTrue(market.setPoolStock(oldPool, 2040));
             market.publishEmc(base, market.buildEmc(base, complete, cfg, overrides));
@@ -290,6 +290,7 @@ class ShopPluginTest {
             assertNull(market.pool(oldPool));
             assertEquals(after, market.pool(newPool).rawStock(), 0.1);
         }
+        EmcOverridesStore.awaitPendingWrites();
     }
 
     @Test
@@ -311,7 +312,7 @@ class ShopPluginTest {
                     List.of(new Input(1, List.of("minecraft:iron_ingot")), new Input(2, List.of("minecraft:oak_log"))),
                     Map.of(), false, true, 0, "redstone", "");
             market.publishEmc(base, market.buildEmc(base, new Scan(List.of(recipe), Map.of(key, item), 1, List.of()),
-                    cfg, new YamlConfiguration()));
+                    cfg, EmcOverridesStore.empty()));
             var product = market.catalog().findProduct("emc", key);
             assertNotNull(product);
             var side = com.aether.economy.pricing.PricingEngineSPI.TradeSide.BUY;
@@ -333,7 +334,7 @@ class ShopPluginTest {
             var base = market.configuredCatalog();
             // Initial boot scan before custom plugin registers late recipes
             market.publishEmc(base, market.buildEmc(base, new Scan(List.of(), Map.of(), 10L, List.of()),
-                    cfg, new YamlConfiguration()));
+                    cfg, EmcOverridesStore.empty()));
             assertNull(market.catalog().findProduct("emc", "craftengine:ruby_blade"));
             assertFalse(market.worthByCustomId().containsKey("craftengine:ruby_blade"));
 
@@ -345,7 +346,7 @@ class ShopPluginTest {
                     Map.of(), false, true, 0, "custom", "");
             var lateScan = new Scan(List.of(lateRecipe), Map.of("craftengine:ruby_blade", rubyBladeEntry),
                     lateRecipe.contentFingerprint(), List.of());
-            market.publishEmc(base, market.buildEmc(base, lateScan, cfg, new YamlConfiguration()));
+            market.publishEmc(base, market.buildEmc(base, lateScan, cfg, EmcOverridesStore.empty()));
 
             assertNotEquals(10L, market.emc().fingerprint());
             assertNotNull(market.catalog().findProduct("emc", "craftengine:ruby_blade"));
@@ -373,7 +374,7 @@ class ShopPluginTest {
             var recipe = new Recipe("minecraft:diamond_block", "minecraft:diamond_block", 1,
                     List.of(new Input(9, List.of("minecraft:diamond"))), Map.of(), false, true, 0, "decor", "");
             var scan = new Scan(List.of(recipe), Map.of(recipe.output(), blockEntry), recipe.contentFingerprint(), List.of());
-            market.publishEmc(base, market.buildEmc(base, scan, cfg, new YamlConfiguration()));
+            market.publishEmc(base, market.buildEmc(base, scan, cfg, EmcOverridesStore.empty()));
 
             var derived = market.catalog().findProduct("emc", "minecraft:diamond_block");
             assertNotNull(derived);
@@ -410,9 +411,8 @@ class ShopPluginTest {
             assertTrue(worthAfter < worthBefore, "Incremental worth snapshot must lower derived sell hint after large sell");
 
             // Owner override can-sell: false blocks selling while keeping buy enabled
-            var overrides = new YamlConfiguration();
-            overrides.options().pathSeparator((char) 31);
-            overrides.set(com.aether.shop.plugin.emc.EmcOverridesStore.path("derived-overrides", "minecraft:diamond_block", "can-sell"), false);
+            var overrides = EmcOverridesStore.empty();
+            overrides.set(EmcOverridesStore.path("derived-overrides", "minecraft:diamond_block", "can-sell"), false);
             market.publishEmc(base, market.buildEmc(base, scan, cfg, overrides));
             var blockedSell = market.catalog().findProduct("emc", "minecraft:diamond_block");
             assertNotNull(blockedSell);
@@ -493,7 +493,7 @@ class ShopPluginTest {
                 var base = market.configuredCatalog();
                 // Virtual products stay in their shop, never register as EMC atoms, and never match physical Nether Stars
                 market.publishEmc(base, market.buildEmc(base, new Scan(List.of(), Map.of(), 99L, List.of()),
-                        cfg, new YamlConfiguration()));
+                        cfg, EmcOverridesStore.empty()));
                 var vip = market.catalog().findProduct("demo_minerals", "vip_crate_keys");
                 assertNotNull(vip);
                 assertFalse(vip.giveItem());

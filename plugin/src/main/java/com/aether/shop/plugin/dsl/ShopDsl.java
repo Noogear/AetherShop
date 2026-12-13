@@ -16,10 +16,9 @@ import com.aether.shop.engine.pricing.LiquidityPool;
 import com.aether.shop.engine.pricing.PricingCurve;
 import com.aether.shop.engine.pricing.ProgressiveSellSchedule;
 import com.aether.shop.engine.pricing.RotationWindow;
+import com.aether.shop.plugin.config.ShopYamlDoc;
 import com.aether.shop.plugin.hook.EcosystemBridges;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -315,12 +314,12 @@ public final class ShopDsl {
                                                   String defaultCurrency, List<String> diags) {
         Map<String, PoolDef> out = new LinkedHashMap<>();
         if (!Files.isRegularFile(file)) return out;
-        YamlConfiguration yml = YamlConfiguration.loadConfiguration(file.toFile());
-        ConfigurationSection poolsSec = yml.getConfigurationSection("pools");
+        ShopYamlDoc yml = ShopYamlDoc.loadOrEmpty(file);
+        ShopYamlDoc poolsSec = yml.section("pools");
         if (poolsSec == null) return out;
 
-        for (String poolId : poolsSec.getKeys(false)) {
-            ConfigurationSection s = poolsSec.getConfigurationSection(poolId);
+        for (String poolId : poolsSec.keys()) {
+            ShopYamlDoc s = poolsSec.section(poolId);
             if (s == null) continue;
             try {
                 out.put(poolId, parsePoolSection(poolId, s, globalChannels, defaultCurrency));
@@ -334,7 +333,7 @@ public final class ShopDsl {
     /** Parses a full liquidity pool definition (used for both shared pools and per-product inline curves). */
     public static PoolDef parsePoolSection(
             String poolId,
-            ConfigurationSection s,
+            ShopYamlDoc s,
             Map<TxChannel, ChannelPolicy> globalChannels,
             String defaultCurrency
     ) {
@@ -353,7 +352,7 @@ public final class ShopDsl {
         double deficitSec = RotationWindow.parseDurationMs(s.getString("mean-reversion.deficit-half-life", "2h")) / 1000.0;
 
         LiquidityPool.AdaptivePlayersConfig adaptive = LiquidityPool.AdaptivePlayersConfig.DEFAULT;
-        ConfigurationSection ap = s.getConfigurationSection("adaptive-players");
+        ShopYamlDoc ap = s.section("adaptive-players");
         if (ap != null) {
             adaptive = new LiquidityPool.AdaptivePlayersConfig(
                     ap.getBoolean("enabled", true),
@@ -366,14 +365,14 @@ public final class ShopDsl {
 
         // Per-pool channel-policies override merged cleanly on top of global channel matrix
         Map<TxChannel, ChannelPolicy> effectiveChannels = globalChannels;
-        ConfigurationSection cpSec = s.getConfigurationSection("channel-policies");
-        if (cpSec != null && !cpSec.getKeys(false).isEmpty()) {
+        ShopYamlDoc cpSec = s.section("channel-policies");
+        if (cpSec != null && !cpSec.keys().isEmpty()) {
             Map<TxChannel, ChannelPolicy> merged = new java.util.EnumMap<>(TxChannel.class);
             if (globalChannels != null) merged.putAll(globalChannels);
-            for (String key : cpSec.getKeys(false)) {
+            for (String key : cpSec.keys()) {
                 try {
                     TxChannel ch = TxChannel.valueOf(key.trim().toUpperCase(Locale.ROOT));
-                    ConfigurationSection sub = cpSec.getConfigurationSection(key);
+                    ShopYamlDoc sub = cpSec.section(key);
                     if (sub != null) {
                         double tax = Math.clamp(sub.getDouble("extra-tax", 0.0), 0.0, 0.95);
                         double impact = Math.max(0.0, sub.getDouble("stock-impact", 1.0));
@@ -391,7 +390,7 @@ public final class ShopDsl {
     }
 
     private static PricingCurve buildCurve(
-            String poolId, String curveName, ConfigurationSection s,
+            String poolId, String curveName, ShopYamlDoc s,
             double baseVal, double minVal, double maxVal, double k, double spread
     ) {
         return switch (curveName) {
@@ -425,13 +424,13 @@ public final class ShopDsl {
         try (var stream = Files.list(dir)) {
             for (Path p : stream.filter(f -> f.toString().endsWith(".yml")).sorted().toList()) {
                 String id = p.getFileName().toString().replaceFirst("\\.yml$", "");
-                YamlConfiguration yml = YamlConfiguration.loadConfiguration(p.toFile());
+                ShopYamlDoc yml = ShopYamlDoc.loadOrEmpty(p);
                 String currencyKey = yml.getString("currency", defaultCurrency);
                 CurrencySpec primary = currencies.find(currencyKey).orElse(null);
                 int primaryScale = primary != null ? primary.scale() : 2;
 
                 ProgressiveSellSchedule schedule = null;
-                ConfigurationSection pb = yml.getConfigurationSection("progressive-brackets");
+                ShopYamlDoc pb = yml.section("progressive-brackets");
                 if (pb != null) {
                     String tracker = pb.getString("tracker-var", "daily_sell_income");
                     RotationWindow reset = RotationWindow.parse(pb.getString("reset-schedule", "cron:0 0 0 * * ?"));
@@ -497,7 +496,7 @@ public final class ShopDsl {
                                                     Map<TxChannel, ChannelPolicy> globalChannels,
                                                     String defaultCurrency, Action.Registry actions,
                                                     List<String> diags) {
-        YamlConfiguration yml = YamlConfiguration.loadConfiguration(file.toFile());
+        ShopYamlDoc yml = ShopYamlDoc.loadOrEmpty(file);
         String shopId = yml.getString("shop-id", file.getFileName().toString().replaceFirst("\\.yml$", ""));
         String title = yml.getString("title", "<aqua>" + shopId);
         int rows = Math.clamp(yml.getInt("rows", 6), 2, 6);
@@ -511,10 +510,10 @@ public final class ShopDsl {
         if (customMenuId != null && customMenuId.isBlank()) customMenuId = null;
 
         Map<String, RotationSpec> rotations = new LinkedHashMap<>();
-        ConfigurationSection rotSec = yml.getConfigurationSection("rotations");
+        ShopYamlDoc rotSec = yml.section("rotations");
         if (rotSec != null) {
-            for (String rotId : rotSec.getKeys(false)) {
-                ConfigurationSection rs = rotSec.getConfigurationSection(rotId);
+            for (String rotId : rotSec.keys()) {
+                ShopYamlDoc rs = rotSec.section(rotId);
                 if (rs == null) continue;
                 try {
                     RotationWindow win = RotationWindow.parse(rs.getString("schedule", "12h"));
@@ -534,18 +533,18 @@ public final class ShopDsl {
         }
 
         Map<String, ProductSpec> products = new LinkedHashMap<>();
-        ConfigurationSection prodsSec = yml.getConfigurationSection("products");
+        ShopYamlDoc prodsSec = yml.section("products");
         int autoSlot = 10;
         if (prodsSec != null) {
-            for (String prodId : prodsSec.getKeys(false)) {
-                ConfigurationSection ps = prodsSec.getConfigurationSection(prodId);
+            for (String prodId : prodsSec.keys()) {
+                ShopYamlDoc ps = prodsSec.section(prodId);
                 if (ps == null) continue;
                 try {
                     int slot = ps.contains("slot") ? ps.getInt("slot") : autoSlot++;
-                    ItemEntry displayItem = parseItemEntry(ps.getConfigurationSection("item"), 1, 1.0, diags, shopId + "." + prodId);
+                    ItemEntry displayItem = parseItemEntry(ps.section("item"), 1, 1.0, diags, shopId + "." + prodId);
                     String poolId = ps.getString("liquidity-pool", null);
                     // Per-product inline exclusive value curve! Synthesizes a private dynamic LiquidityPool automatically.
-                    ConfigurationSection inlinePricing = ps.getConfigurationSection("pricing");
+                    ShopYamlDoc inlinePricing = ps.section("pricing");
                     if (poolId == null && inlinePricing != null) {
                         poolId = "inline:" + shopId + ":" + prodId;
                         pools.put(poolId, parsePoolSection(poolId, inlinePricing, globalChannels, defaultCurrency));
@@ -582,9 +581,9 @@ public final class ShopDsl {
                     List<String> onSellRaw = extractRawLines(onSellSpecs);
 
                     Map<String, ReactionPlan> failActions = new LinkedHashMap<>();
-                    ConfigurationSection failSec = ps.getConfigurationSection("fail-actions");
+                    ShopYamlDoc failSec = ps.section("fail-actions");
                     if (failSec != null) {
-                        for (String code : failSec.getKeys(false)) {
+                        for (String code : failSec.keys()) {
                             List<ReactionSpec> failSpecs = parseReactionSpecs(failSec.get(code), diags, path + ".fail-actions." + code);
                             ReactionPlan plan = compileReactionPlan(failSpecs, actions, diags, path + ".fail-actions." + code);
                             if (!plan.isEmpty()) {
@@ -593,7 +592,7 @@ public final class ShopDsl {
                         }
                     }
 
-                    LimitSpec limits = parseLimits(ps.getConfigurationSection("limits"));
+                    LimitSpec limits = parseLimits(ps.section("limits"));
                     products.put(prodId, new ProductSpec(
                             shopId, prodId, slot, displayItem, poolId,
                             canBuy, canSell, giveItem, buyCosts, sellRewards,
@@ -619,8 +618,8 @@ public final class ShopDsl {
 
     private static @Nullable ContractsSpec loadContracts(Path file, List<String> diags) {
         if (!Files.isRegularFile(file)) return null;
-        YamlConfiguration yml = YamlConfiguration.loadConfiguration(file.toFile());
-        ConfigurationSection cs = yml.getConfigurationSection("contracts");
+        ShopYamlDoc yml = ShopYamlDoc.loadOrEmpty(file);
+        ShopYamlDoc cs = yml.section("contracts");
         if (cs == null) return null;
         RotationWindow schedule = RotationWindow.parse(cs.getString("rotation-schedule", "cron:0 0 0/4 * * ?"));
         int activeCount = Math.max(1, cs.getInt("active-count", 2));
@@ -662,7 +661,7 @@ public final class ShopDsl {
         if (rawNode == null) return EntryGroup.EMPTY;
         MatchMode mode = MatchMode.ALL;
         List<?> rawList;
-        if (rawNode instanceof ConfigurationSection sec) {
+        if (rawNode instanceof ShopYamlDoc sec) {
             try {
                 mode = MatchMode.valueOf(sec.getString("mode", "ALL").trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException ignored) {
@@ -748,14 +747,12 @@ public final class ShopDsl {
         return new EntryGroup(mode, entries);
     }
 
-    private static ItemEntry parseItemEntry(@Nullable ConfigurationSection sec, int amount, double weight, List<String> diags, String path) {
+    private static ItemEntry parseItemEntry(@Nullable ShopYamlDoc sec, int amount, double weight, List<String> diags, String path) {
         if (sec == null) {
             diags.add(path + ": missing item section");
             return new ItemEntry(null, null, Material.STONE, null, amount, ItemSignature.MatchPolicy.CUSTOM_ID, weight);
         }
-        Map<String, Object> map = new HashMap<>();
-        for (String k : sec.getKeys(false)) map.put(k, sec.get(k));
-        return parseItemMap(map, amount, weight);
+        return parseItemMap(sec.rawMap(), amount, weight);
     }
 
     private static ItemEntry parseItemMap(Map<?, ?> map, int amount, double weight) {
@@ -840,14 +837,14 @@ public final class ShopDsl {
         return List.copyOf(out);
     }
 
-    private static LimitSpec parseLimits(@Nullable ConfigurationSection sec) {
+    private static LimitSpec parseLimits(@Nullable ShopYamlDoc sec) {
         if (sec == null) return LimitSpec.UNLIMITED;
-        LimitBucket server = parseLimitBucket(sec.getConfigurationSection("server"));
-        LimitBucket player = parseLimitBucket(sec.getConfigurationSection("player"));
+        LimitBucket server = parseLimitBucket(sec.section("server"));
+        LimitBucket player = parseLimitBucket(sec.section("player"));
         return new LimitSpec(server, player);
     }
 
-    private static LimitBucket parseLimitBucket(@Nullable ConfigurationSection sec) {
+    private static LimitBucket parseLimitBucket(@Nullable ShopYamlDoc sec) {
         if (sec == null) return LimitBucket.UNLIMITED;
         long buy = sec.contains("buy") ? sec.getLong("buy", -1L) : -1L;
         long sell = sec.contains("sell") ? sec.getLong("sell", -1L) : -1L;
