@@ -195,7 +195,19 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
             Map<String, CachedWorthHint> customSnap
     ) {
         if (!customSnap.isEmpty()) {
-            // 1. Inspect protocol CUSTOM_DATA (CraftEngine / ItemsAdder / Nexo / Oraxen / PublicBukkitValues)
+            // 0. Fast protocol-level custom item check via shared aether-item PacketCustomItemIdentifier
+            String sharedCustomId = com.aether.item.PacketCustomItemIdentifier.identify(item);
+            if (sharedCustomId != null) {
+                String lowerShared = sharedCustomId.toLowerCase(Locale.ROOT);
+                CachedWorthHint h = customSnap.get(lowerShared);
+                if (h != null) return h;
+                int colon = lowerShared.indexOf(':');
+                if (colon > 0 && colon + 1 < lowerShared.length()) {
+                    h = customSnap.get(lowerShared.substring(colon + 1));
+                    if (h != null) return h;
+                }
+            }
+            // 1. Inspect protocol CUSTOM_DATA (AetherChests / extra custom keys)
             var cdOpt = item.getComponent(ComponentTypes.CUSTOM_DATA);
             if (cdOpt != null && cdOpt.isPresent()) {
                 NBTCompound nbt = cdOpt.get();
