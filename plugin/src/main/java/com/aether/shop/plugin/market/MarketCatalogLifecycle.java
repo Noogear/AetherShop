@@ -6,7 +6,7 @@ import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.shop.engine.pricing.LiquidityPool;
 import com.aether.shop.plugin.config.ShopPluginConfig;
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.yaml.YamlDocument;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.emc.BukkitRecipeScanner;
 import com.aether.shop.plugin.emc.EmcCatalog;
@@ -44,7 +44,7 @@ final class MarketCatalogLifecycle {
     }
 
     EmcCatalog buildEmc(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
-                        ShopPluginConfig settings, ShopYamlDoc overrides) {
+                        ShopPluginConfig settings, YamlDocument overrides) {
         return EmcCatalog.build(base, scan, settings.emc(), overrides, market.actionRegistry(), market.logger());
     }
 

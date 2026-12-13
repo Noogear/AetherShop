@@ -8,7 +8,7 @@ import com.aether.economy.pricing.PricingEngineSPI;
 import com.aether.economy.pricing.PricingEngineSPI.MarginalItem;
 import com.aether.economy.pricing.PricingEngineSPI.TradeSide;
 import com.aether.economy.ledger.TxChannel;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.util.ShopMath;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.ui.ShopDialogHost;
@@ -66,7 +66,7 @@ public final class PlayerShopListener implements Listener {
     private final Plugin plugin;
     private final PlayerShopService shops;
     private final MarketService market;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final ShopDialogHost dialogs;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
 
@@ -74,7 +74,7 @@ public final class PlayerShopListener implements Listener {
             Plugin plugin,
             PlayerShopService shops,
             MarketService market,
-            ShopMessages messages,
+            MessageBundle messages,
             ShopDialogHost dialogs,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) {
@@ -199,10 +199,10 @@ public final class PlayerShopListener implements Listener {
                         var res = shops.createShop(player, block, prototype, mode, finalCurrency.id().key(), finalPrice);
                         player.getScheduler().run(plugin, _ -> {
                             if (res.success()) {
-                                messages.send(player, "pshop.created", ShopMessages.tag("price",
+                                messages.send(player, "pshop.created", MessageBundle.unparsed("price",
                                         finalCurrency.symbol() + MoneyMath128.formatMinor(finalPrice, finalCurrency.scale())));
                             } else {
-                                messages.send(player, "pshop.create-failed", ShopMessages.tag("code", res.code()));
+                                messages.send(player, "pshop.create-failed", MessageBundle.unparsed("code", res.code()));
                             }
                         }, null);
                     });
@@ -250,7 +250,7 @@ public final class PlayerShopListener implements Listener {
                     if ("toggle".equals(actionId)) {
                         var res = shops.toggleMode(player, shop.shopId(), admin);
                         if (res.success()) messages.send(player, "pshop.mode-toggled");
-                        else messages.send(player, "common.action-failed", ShopMessages.tag("code", res.code()));
+                        else messages.send(player, "common.action-failed", MessageBundle.unparsed("code", res.code()));
                         return;
                     }
                     if ("trust".equals(actionId)) {
@@ -260,12 +260,12 @@ public final class PlayerShopListener implements Listener {
                     if ("delete".equals(actionId)) {
                         var res = shops.deleteShop(player, shop.shopId(), admin);
                         if (res.success()) messages.send(player, "pshop.deleted");
-                        else messages.send(player, "common.action-failed", ShopMessages.tag("code", res.code()));
+                        else messages.send(player, "common.action-failed", MessageBundle.unparsed("code", res.code()));
                         return;
                     }
                     var res = shops.reprice(player, shop.shopId(), context.submission().require("price", Long.class), admin);
                     if (res.success()) messages.send(player, "pshop.repriced");
-                    else messages.send(player, "pshop.reprice-failed", ShopMessages.tag("code", res.code()));
+                    else messages.send(player, "pshop.reprice-failed", MessageBundle.unparsed("code", res.code()));
                 }
         );
     }
@@ -287,11 +287,11 @@ public final class PlayerShopListener implements Listener {
                             ? messages.raw(player, "shop.overflow-escrow").replace("{count}", String.valueOf(res.escrowed()))
                             : "";
                     messages.send(player, "pshop.trade-success",
-                            ShopMessages.tag("qty", res.qty()),
-                            ShopMessages.tag("total", total),
-                            ShopMessages.parsedTag("overflow", extra));
+                            MessageBundle.unparsed("qty", res.qty()),
+                            MessageBundle.unparsed("total", total),
+                            MessageBundle.parsed("overflow", extra));
                 } else {
-                    messages.send(player, "pshop.trade-failed", ShopMessages.tag("code", res.code()));
+                    messages.send(player, "pshop.trade-failed", MessageBundle.unparsed("code", res.code()));
                 }
             }, null);
         });
@@ -415,7 +415,7 @@ public final class PlayerShopListener implements Listener {
                         return cached != null ? cached.getUniqueId() : null;
                     });
                     if (targetId == null) {
-                        messages.send(player, "common.action-failed", ShopMessages.tag("code", "PLAYER_NOT_FOUND"));
+                        messages.send(player, "common.action-failed", MessageBundle.unparsed("code", "PLAYER_NOT_FOUND"));
                         return;
                     }
                     var res = "remove".equals(actionId)
@@ -423,9 +423,9 @@ public final class PlayerShopListener implements Listener {
                             : shops.addTrusted(player, shop.shopId(), targetId, admin);
                     if (res.success()) {
                         messages.send(player, "remove".equals(actionId) ? "pshop.trust-removed" : "pshop.trust-added",
-                                ShopMessages.tag("player", name));
+                                MessageBundle.unparsed("player", name));
                     } else {
-                        messages.send(player, "common.action-failed", ShopMessages.tag("code", res.code()));
+                        messages.send(player, "common.action-failed", MessageBundle.unparsed("code", res.code()));
                     }
                 }
         );

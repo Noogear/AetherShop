@@ -1,6 +1,6 @@
 package com.aether.shop.plugin.emc;
 
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.yaml.YamlDocument;
 
 import java.util.HashMap;
 import java.util.List;
@@ -12,7 +12,7 @@ public record EmcConfig(boolean enabled, double markup, double retention, double
                         List<Integer> backoff, List<String> events, Set<String> exempt, Set<String> items,
                         Set<String> recipes, Set<String> namespaces, String customCategory,
                         boolean customFollowsBook, Map<String, String> categoryTags) {
-    public static EmcConfig load(ShopYamlDoc config) {
+    public static EmcConfig load(YamlDocument config) {
         var tags = new HashMap<String, String>();
         config.getMapList("emc-mode.category-tag-rules").forEach(row -> {
             if (row.get("tag") instanceof String tag && row.get("category") instanceof String category)

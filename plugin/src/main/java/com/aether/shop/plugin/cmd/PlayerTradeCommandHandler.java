@@ -6,7 +6,7 @@ import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.TxChannel;
 import com.aether.item.InventoryOps;
 import com.aether.shop.plugin.auction.AuctionHouseService;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.orders.BuyOrderService;
@@ -33,7 +33,7 @@ final class PlayerTradeCommandHandler {
     private final AuctionHouseService auctions;
     private final BuyOrderService buyOrders;
     private final EscrowService escrow;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
 
     PlayerTradeCommandHandler(
@@ -42,7 +42,7 @@ final class PlayerTradeCommandHandler {
             AuctionHouseService auctions,
             BuyOrderService buyOrders,
             EscrowService escrow,
-            ShopMessages messages,
+            MessageBundle messages,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) {
         this.market = market;

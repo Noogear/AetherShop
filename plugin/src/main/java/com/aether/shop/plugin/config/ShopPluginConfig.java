@@ -1,5 +1,7 @@
 package com.aether.shop.plugin.config;
 
+import com.aether.config.yaml.YamlDocument;
+
 import com.aether.economy.ledger.TxChannel;
 import com.aether.shop.engine.pricing.ChannelPolicy;
 import com.aether.shop.plugin.emc.EmcConfig;
@@ -43,7 +45,7 @@ public record ShopPluginConfig(
     public static ShopPluginConfig defaults() {
         return new ShopPluginConfig(
                 "coins",
-                EmcConfig.load(ShopYamlDoc.empty()),
+                EmcConfig.load(YamlDocument.empty()),
                 ChannelPolicy.defaultMatrix(),
                 List.of(
                         new PhaseRule("plains", 0, "", 1.0),
@@ -62,18 +64,18 @@ public record ShopPluginConfig(
         if (file == null || !Files.isRegularFile(file)) {
             return defaults();
         }
-        ShopYamlDoc yml = ShopYamlDoc.loadOrEmpty(file);
+        YamlDocument yml = YamlDocument.loadOrEmpty(file);
         ShopPluginConfig d = defaults();
 
         String defaultCurrency = yml.getString("default-currency", d.defaultCurrency());
         Map<TxChannel, ChannelPolicy> policies = new EnumMap<>(TxChannel.class);
         policies.putAll(ChannelPolicy.defaultMatrix());
-        ShopYamlDoc cpSec = yml.section("channel-policies");
+        YamlDocument cpSec = yml.section("channel-policies");
         if (cpSec != null) {
             for (String key : cpSec.keys()) {
                 try {
                     TxChannel ch = TxChannel.valueOf(key.trim().toUpperCase(Locale.ROOT));
-                    ShopYamlDoc sub = cpSec.section(key);
+                    YamlDocument sub = cpSec.section(key);
                     if (sub != null) {
                         double tax = Math.clamp(sub.getDouble("extra-tax", 0.0), 0.0, 0.95);
                         double impact = Math.max(0.0, sub.getDouble("stock-impact", 1.0));

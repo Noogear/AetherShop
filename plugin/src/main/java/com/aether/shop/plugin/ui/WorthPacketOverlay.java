@@ -1,7 +1,7 @@
 package com.aether.shop.plugin.ui;
 
 import com.aether.economy.MoneyMath128;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.market.MarketService.CachedWorthHint;
 import com.aether.shop.plugin.util.ShopMath;
@@ -50,21 +50,21 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
     private final MarketService market;
     private final ConcurrentHashMap<UUID, Locale> activeViewerLocales = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Locale, OverlayTemplates> templatesByLocale = new ConcurrentHashMap<>();
-    private volatile @Nullable ShopMessages messages;
+    private volatile @Nullable MessageBundle messages;
     private volatile @Nullable PacketListenerCommon registeredHandle;
     private volatile boolean enabled;
     private volatile java.util.function.Consumer<UUID> recipeSent = _ -> {};
     public void recipeSent(java.util.function.Consumer<UUID> callback) { recipeSent = callback; }
     private volatile OverlayTemplates defaultTemplates = EMPTY_TEMPLATES;
 
-    public WorthPacketOverlay(MarketService market, @Nullable ShopMessages messages, boolean enabled) {
+    public WorthPacketOverlay(MarketService market, @Nullable MessageBundle messages, boolean enabled) {
         super(PacketListenerPriority.NORMAL);
         this.market = Objects.requireNonNull(market, "market");
         this.enabled = enabled;
         if (messages != null) refreshTemplates(messages);
     }
 
-    public void refreshTemplates(ShopMessages messages) {
+    public void refreshTemplates(MessageBundle messages) {
         this.messages = messages;
         this.defaultTemplates = loadTemplates(messages, null);
         this.templatesByLocale.clear();
@@ -73,7 +73,7 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
         }
     }
 
-    private static OverlayTemplates loadTemplates(ShopMessages messages, @Nullable Locale locale) {
+    private static OverlayTemplates loadTemplates(MessageBundle messages, @Nullable Locale locale) {
         return new OverlayTemplates(
                 messages.raw(locale, "overlay.worth-line", ""),
                 messages.raw(locale, "overlay.badge-buyorder", ""),
@@ -96,8 +96,8 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
     public void attachViewer(UUID playerUuid) { attachViewer(playerUuid, null); }
     public void attachViewer(UUID playerUuid, @Nullable Locale locale) {
         if (playerUuid == null) return;
-        ShopMessages msg = this.messages;
-        Locale eff = locale != null ? locale : (msg != null ? msg.bundle().defaultLocale() : Locale.ROOT);
+        MessageBundle msg = this.messages;
+        Locale eff = locale != null ? locale : (msg != null ? msg.defaultLocale() : Locale.ROOT);
         if (msg != null && eff != Locale.ROOT) {
             templatesByLocale.computeIfAbsent(eff, l -> loadTemplates(msg, l));
         }

@@ -10,7 +10,7 @@ import com.aether.runtime.tx.TransactionGate;
 import com.aether.shop.api.model.TradeQuote;
 import com.aether.shop.api.model.TradeResult;
 import com.aether.shop.api.progression.OneBlockProgressionProvider.ProgressionSnapshot;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.orders.BuyOrderService;
@@ -55,7 +55,7 @@ public final class TransactionPipeline implements AutoCloseable {
             @Nullable Plugin plugin,
             MarketService market,
             EscrowService escrow,
-            @Nullable ShopMessages messages,
+            @Nullable MessageBundle messages,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) {
         this.market = Objects.requireNonNull(market, "market");

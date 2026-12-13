@@ -5,7 +5,7 @@ import com.aether.item.ItemSignature;
 import com.aether.shop.engine.emc.RecipeGraphEngine;
 import com.aether.shop.engine.emc.RecipeGraphEngine.DamageWear;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Input;
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.yaml.YamlDocument;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
@@ -38,7 +38,7 @@ public final class BukkitRecipeScanner {
     /** Optional SPI for custom workstation recipe plugins that do not register into Bukkit's RecipeManager. */
     @FunctionalInterface
     public interface ExternalRecipeProvider {
-        List<RecipeGraphEngine.Recipe> provide(EmcConfig config, ShopYamlDoc overrides,
+        List<RecipeGraphEngine.Recipe> provide(EmcConfig config, YamlDocument overrides,
                                                Map<String, ShopDsl.ItemEntry> discoveredItems);
     }
 
@@ -61,7 +61,7 @@ public final class BukkitRecipeScanner {
         EXTERNAL_PROVIDERS.clear();
     }
 
-    public static Scan scan(EmcConfig config, ShopYamlDoc overrides, Logger logger) {
+    public static Scan scan(EmcConfig config, YamlDocument overrides, Logger logger) {
         List<RecipeGraphEngine.Recipe> recipes = new ArrayList<>();
         List<RecipeGraphEngine.Recipe> cutRecipes = new ArrayList<>();
         Map<String, ShopDsl.ItemEntry> items = new HashMap<>();
@@ -125,7 +125,7 @@ public final class BukkitRecipeScanner {
     }
 
     private static @Nullable RecipeGraphEngine.Recipe normalize(
-            Recipe recipe, EmcConfig config, ShopYamlDoc overrides,
+            Recipe recipe, EmcConfig config, YamlDocument overrides,
             Map<String, String> categories, Map<String, ShopDsl.ItemEntry> items,
             @Nullable CraftorithmRemainders craftorithm,
             Map<Material, Optional<String>> vanillaRemainders,

@@ -9,7 +9,7 @@ import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.ExpenseRequest;
 import com.aether.economy.ledger.FundingPolicy;
 import com.aether.economy.ledger.IncomeRequest;
-import com.aether.economy.ledger.IslandRoutingPolicyProvider;
+import com.aether.config.paper.MessageBundle;
 import com.aether.economy.ledger.LedgerLeg;
 import com.aether.economy.ledger.MacroSnapshot;
 import com.aether.economy.ledger.MultiLegTransfer;
@@ -131,13 +131,13 @@ class ShopPluginTest {
     @Test
     void allElevenDeclarativeMenusAndLangValidateWithZeroErrors(@TempDir Path dir) throws Exception {
         com.aether.config.core.ResourceProvider provider = path -> ShopPluginTest.class.getClassLoader().getResourceAsStream(path);
-        var cm = com.aether.shop.plugin.config.ShopMessages.createConfigManager();
-        var messages = new com.aether.shop.plugin.config.ShopMessages(cm, dir, provider, "zh_CN");
+        var cm = ShopBootstrapModules.createConfigManager();
+        var messages = MessageBundle.loadDefault(cm, dir, provider, "zh_CN", "lang/zh_CN.yml", "lang/en_US.yml");
         assertFalse(messages.raw("ui-menus.hub.title", "").isBlank());
         assertFalse(messages.raw("hologram.shop-lines", "").isBlank());
 
         var registry = new com.aether.gui.menu.MenuRegistry();
-        registry.bindMessages(messages.bundle());
+        registry.bindMessages(messages);
         com.aether.shop.plugin.ui.ShopMenus.registerForValidation(registry);
 
         var loader = new com.aether.gui.menu.MenuDirectoryLoader(
@@ -473,7 +473,7 @@ class ShopPluginTest {
         var cfg = ShopPluginConfig.load(dir.resolve("config.yml"));
         var ledger = new InMemoryLedger();
         var progression = new RuleBasedProgressionProvider(cfg.progressionPhases());
-        var messages = com.aether.shop.plugin.config.ShopMessages.inMemory(Map.of("shop.buy-success", "<green>OK"));
+        var messages = MessageBundle.inMemory(Map.of("shop.buy-success", "<green>OK"), java.util.Locale.SIMPLIFIED_CHINESE, null);
         try (ShopDatabase db = new ShopDatabase(dir)) {
             MarketService[] marketRef = new MarketService[1];
             com.aether.action.Action.Registry shopActions = com.aether.shop.plugin.tx.ShopActionRegistry.create(
@@ -541,7 +541,7 @@ class ShopPluginTest {
                 assertEquals(75_000L, quote3.netMinor());
                 var execCtx3 = pipeline.buildEvalContext(null, vip, phase1, now,
                         com.aether.economy.pricing.PricingEngineSPI.TradeSide.BUY, TxChannel.MANUAL_GUI, 3, quote3, 0);
-                assertNotNull(execCtx3.resolveLangKey("shop.buy-success"), "EvalContext must resolve ShopMessages lang keys");
+                assertNotNull(execCtx3.resolveLangKey("shop.buy-success"), "EvalContext must resolve MessageBundle lang keys");
                 vip.onBuyActions().execute(execCtx3);
                 assertEquals(List.of(
                         "give demo_minerals:vip_crate_keys qty=3 price=750.00 cur=coins",

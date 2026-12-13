@@ -8,7 +8,7 @@ import com.aether.command.argument.SuggestionSource;
 import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.gui.reactive.QueryFilterState;
 import com.aether.shop.plugin.auction.AuctionHouseService;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.orders.BuyOrderService;
 import com.aether.shop.plugin.pshop.PlayerShopService;
@@ -40,7 +40,7 @@ public final class ShopCommands implements AutoCloseable {
     private final EscrowService escrow;
     private final SellBasketService sellBasket;
     private final ShopMenus menus;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
 
     private final PlayerTradeCommandHandler tradeHandler;
@@ -58,7 +58,7 @@ public final class ShopCommands implements AutoCloseable {
             SellBasketService sellBasket,
             AdminShopEditor adminEditor,
             ShopMenus menus,
-            ShopMessages messages,
+            MessageBundle messages,
             Supplier<EconomyLedgerService> ledgerSupplier,
             Runnable reloadCallback
     ) {

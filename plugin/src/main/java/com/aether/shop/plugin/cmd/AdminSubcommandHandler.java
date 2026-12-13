@@ -6,7 +6,7 @@ import com.aether.economy.MoneyMath128;
 import com.aether.shop.engine.pricing.EconomySimulator;
 import com.aether.shop.engine.pricing.ProgressiveSellSchedule;
 import com.aether.shop.engine.pricing.RotationWindow;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.ui.AdminShopEditor;
 import com.aether.shop.plugin.ui.ShopMenus;
@@ -32,7 +32,7 @@ public final class AdminSubcommandHandler {
     private final MarketService market;
     private final AdminShopEditor adminEditor;
     private final ShopMenus menus;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final Runnable reloadCallback;
     private final Function<CommandSender, Player> requirePlayer;
 
@@ -41,7 +41,7 @@ public final class AdminSubcommandHandler {
             MarketService market,
             AdminShopEditor adminEditor,
             ShopMenus menus,
-            ShopMessages messages,
+            MessageBundle messages,
             Runnable reloadCallback,
             Function<CommandSender, Player> requirePlayer
     ) {

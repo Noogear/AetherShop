@@ -1,6 +1,13 @@
 package com.aether.shop.plugin;
 
 import com.aether.action.Action;
+import com.aether.config.bind.SyncMode;
+import com.aether.config.bind.UnknownKeyPolicy;
+import com.aether.config.core.ConfigManager;
+import com.aether.config.interpolate.InterpolationMode;
+import com.aether.config.paper.MessageBundle;
+import com.aether.config.paper.PaperDiagnostics;
+import com.aether.config.yaml.YamlFormat;
 import com.aether.economy.MoneyMath128;
 import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyLedgerService;
@@ -18,7 +25,6 @@ import com.aether.shop.api.AetherShopAPI;
 import com.aether.shop.api.progression.OneBlockProgressionProvider;
 import com.aether.shop.plugin.auction.AuctionHouseService;
 import com.aether.shop.plugin.cmd.ShopCommands;
-import com.aether.shop.plugin.config.ShopMessages;
 import com.aether.shop.plugin.config.ShopPluginConfig;
 import com.aether.shop.plugin.hook.EcosystemBridges;
 import com.aether.shop.plugin.hook.ShopPlaceholders;
@@ -69,7 +75,8 @@ final class ShopBootstrapModules {
 
     private @Nullable ShardedEventLoop expiryLoop;
     private @Nullable ShopDatabase database;
-    private @Nullable ShopMessages shopMessages;
+    private @Nullable ConfigManager configManager;
+    private @Nullable MessageBundle shopMessages;
     private @Nullable EscrowService escrowService;
     private @Nullable RuleBasedProgressionProvider defaultProgression;
     private @Nullable SlotSubscriptionBus subscriptionBus;
@@ -91,14 +98,28 @@ final class ShopBootstrapModules {
         this.plugin = plugin;
     }
 
+    static ConfigManager createConfigManager() {
+        return ConfigManager.builder()
+                .format(YamlFormat.create())
+                .syncMode(SyncMode.PATCH_MISSING)
+                .unknownKeys(UnknownKeyPolicy.IGNORE)
+                .strictMode(false)
+                .interpolation(InterpolationMode.ENV_AND_SYS)
+                .build();
+    }
+
     void startConfiguration(ModuleContext ctx) {
         saveDefaultResourcesIfMissing();
         Path dataDir = plugin.getDataFolder().toPath();
         this.activeConfig = ShopPluginConfig.load(dataDir.resolve("config.yml"));
-        this.shopMessages = new ShopMessages(plugin);
-        this.dialogs = ctx.track(new ShopDialogHost(plugin, shopMessages.bundle()));
+        this.configManager = createConfigManager();
+        this.shopMessages = MessageBundle.loadDefault(
+                configManager, dataDir, PaperDiagnostics.resourceProvider(plugin),
+                "zh_CN", "lang/zh_CN.yml", "lang/en_US.yml"
+        );
+        this.dialogs = ctx.track(new ShopDialogHost(plugin, shopMessages));
         this.dialogs.reload();
-        ctx.onClose(() -> { dialogs = null; shopMessages = null; });
+        ctx.onClose(() -> { dialogs = null; shopMessages = null; configManager = null; });
         ctx.onReload(() -> {
             ShopPluginConfig next = ShopPluginConfig.load(dataDir.resolve("config.yml"));
             return ReloadPrepared.of(
@@ -172,7 +193,7 @@ final class ShopBootstrapModules {
         this.buyOrderService.setFillNotifier((buyerUuid, qtyFilled) -> {
             var p = Bukkit.getPlayer(buyerUuid);
             if (p != null && p.isOnline() && shopMessages != null) {
-                p.getScheduler().run(plugin, _ -> shopMessages.send(p, "notify.buyorder-filled", ShopMessages.tag("qty", qtyFilled)), null);
+                p.getScheduler().run(plugin, _ -> shopMessages.send(p, "notify.buyorder-filled", MessageBundle.unparsed("qty", qtyFilled)), null);
             }
         });
         this.marketService.setBestBuyOrderLookup(buyOrderService::bestUnitPriceMinor);
@@ -186,12 +207,12 @@ final class ShopBootstrapModules {
             @Override
             public void onSold(UUID sellerUuid, UUID buyerUuid, String currencyKey, long sellerNetMinor) {
                 String payout = formatMoney(currencyKey, sellerNetMinor);
-                notifyOnline(sellerUuid, "notify.auction-sold", ShopMessages.tag("payout", payout));
+                notifyOnline(sellerUuid, "notify.auction-sold", MessageBundle.unparsed("payout", payout));
                 notifyOnline(buyerUuid, "notify.auction-won");
             }
             @Override
             public void onOutbid(UUID prevBidderUuid, String currencyKey, long refundMinor) {
-                notifyOnline(prevBidderUuid, "notify.auction-outbid", ShopMessages.tag("refund", formatMoney(currencyKey, refundMinor)));
+                notifyOnline(prevBidderUuid, "notify.auction-outbid", MessageBundle.unparsed("refund", formatMoney(currencyKey, refundMinor)));
             }
             @Override
             public void onExpired(UUID sellerUuid) {
@@ -274,7 +295,7 @@ final class ShopBootstrapModules {
         this.shopMenus = new ShopMenus(
                 plugin, marketService, transactionPipeline, playerShopService,
                 auctionHouseService, buyOrderService, escrowService,
-                sellBasketService, adminEditor, subscriptionBus, shopMessages, dialogs,
+                sellBasketService, adminEditor, subscriptionBus, configManager, shopMessages, dialogs,
                 this::resolveLedger, this::resolveReports, plugin::reloadPlugin
         );
         ctx.registerListener(shopMenus);

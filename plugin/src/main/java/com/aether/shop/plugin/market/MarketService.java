@@ -15,7 +15,7 @@ import com.aether.shop.engine.pricing.LiquidityPool;
 import com.aether.shop.engine.pricing.MaxSellSolver;
 import com.aether.shop.engine.pricing.RotationWindow;
 import com.aether.shop.plugin.config.ShopPluginConfig;
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.yaml.YamlDocument;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.emc.BukkitRecipeScanner;
 import com.aether.shop.plugin.emc.EmcCatalog;
@@ -192,7 +192,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI, Aut
     }
 
     public EmcCatalog buildEmc(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
-                               ShopPluginConfig settings, ShopYamlDoc overrides) {
+                               ShopPluginConfig settings, YamlDocument overrides) {
         return catalogLifecycle.buildEmc(base, scan, settings, overrides);
     }
 

@@ -10,7 +10,7 @@ import com.aether.hologram.ItemHologram;
 import com.aether.hologram.TextHologram;
 import com.aether.packet.PacketInteractionRouter;
 import com.aether.packet.PaperChunkVisibilityBridge;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.text.TagArgs;
 import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import net.kyori.adventure.text.Component;
@@ -45,7 +45,7 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
     private final HologramViewController controller;
     private final PacketInteractionRouter<UUID> interactionRouter;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final double viewDistance;
     private final ConcurrentHashMap<UUID, ShopVisualSet> active = new ConcurrentHashMap<>();
     private volatile float currentSpinYaw = 0.0f;
@@ -53,7 +53,7 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
     public PlayerShopHologramManager(
             Plugin plugin,
             double viewDistance,
-            ShopMessages messages,
+            MessageBundle messages,
             Supplier<EconomyLedgerService> ledgerSupplier,
             PacketInteractionRouter.ClickHandler<UUID> clickHandler
     ) {

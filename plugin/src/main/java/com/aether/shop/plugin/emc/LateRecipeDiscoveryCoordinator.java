@@ -2,7 +2,7 @@ package com.aether.shop.plugin.emc;
 
 import com.aether.shop.engine.emc.RecipeGraphEngine;
 import com.aether.shop.plugin.config.ShopPluginConfig;
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.yaml.YamlDocument;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import org.bukkit.Bukkit;
@@ -152,7 +152,7 @@ public final class LateRecipeDiscoveryCoordinator implements Listener {
      */
     private boolean addCookingCuts(ShopDsl.ShopCatalog base, ShopPluginConfig config,
                                    BukkitRecipeScanner.Scan source, Set<String> cuts,
-                                   ShopYamlDoc settings) {
+                                   YamlDocument settings) {
         var configured = new HashSet<String>();
         base.shops().values().stream()
                 .filter(shop -> !config.emc().exempt().contains(shop.shopId()) && !EmcCatalog.SHOP.equals(shop.shopId()))

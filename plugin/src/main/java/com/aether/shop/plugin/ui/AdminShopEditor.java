@@ -3,12 +3,12 @@ package com.aether.shop.plugin.ui;
 import com.aether.item.CustomItemRegistry;
 import com.aether.shop.engine.pricing.LiquidityPool;
 import com.aether.shop.engine.pricing.PricingCurve;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.yaml.YamlDocument;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -42,7 +42,7 @@ public final class AdminShopEditor {
     private final Plugin plugin;
     private final Path dataDir;
     private final MarketService market;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final ShopDialogHost dialogs;
     private final Runnable onCatalogMutated;
     private final Set<UUID> editModeAdmins = ConcurrentHashMap.newKeySet();
@@ -51,7 +51,7 @@ public final class AdminShopEditor {
             Plugin plugin,
             Path dataDir,
             MarketService market,
-            ShopMessages messages,
+            MessageBundle messages,
             ShopDialogHost dialogs,
             Runnable onCatalogMutated
     ) {
@@ -93,7 +93,7 @@ public final class AdminShopEditor {
                         try {
                             Path file = dataDir.resolve("shops").resolve(rawId + ".yml");
                             Files.createDirectories(file.getParent());
-                            ShopYamlDoc yml = ShopYamlDoc.empty();
+                            YamlDocument yml = YamlDocument.empty();
                             yml.set("shop-id", rawId);
                             yml.set("title", title);
                             yml.set("rows", rows);
@@ -104,12 +104,12 @@ public final class AdminShopEditor {
                             yml.save(file);
                             onCatalogMutated.run();
                             admin.getScheduler().run(plugin, _ -> {
-                                messages.send(admin, "admin.shop-created", ShopMessages.tag("shop", rawId));
+                                messages.send(admin, "admin.shop-created", MessageBundle.unparsed("shop", rawId));
                                 if (onDone != null) onDone.run();
                             }, null);
                         } catch (Exception ex) {
                             admin.getScheduler().run(plugin, _ -> messages.send(
-                                    admin, "admin.shop-create-failed", ShopMessages.tag("error", safeError(ex))), null);
+                                    admin, "admin.shop-create-failed", MessageBundle.unparsed("error", safeError(ex))), null);
                         }
                     });
                 }
@@ -127,12 +127,12 @@ public final class AdminShopEditor {
                         Files.deleteIfExists(file);
                         onCatalogMutated.run();
                         admin.getScheduler().run(plugin, _ -> {
-                            messages.send(admin, "admin.shop-deleted", ShopMessages.tag("shop", shopId));
+                            messages.send(admin, "admin.shop-deleted", MessageBundle.unparsed("shop", shopId));
                             if (onDone != null) onDone.run();
                         }, null);
                     } catch (Exception ex) {
                         admin.getScheduler().run(plugin, _ -> messages.send(
-                                admin, "admin.delete-failed", ShopMessages.tag("error", safeError(ex))), null);
+                                admin, "admin.delete-failed", MessageBundle.unparsed("error", safeError(ex))), null);
                     }
                 })
         );
@@ -156,7 +156,7 @@ public final class AdminShopEditor {
         }
         ShopDsl.ShopSpec shop = market.catalog().shops().get(shopId);
         if (shop == null) {
-            messages.send(admin, "shop.not-found", ShopMessages.tag("shop", shopId));
+            messages.send(admin, "shop.not-found", MessageBundle.unparsed("shop", shopId));
             return;
         }
 
@@ -240,7 +240,7 @@ public final class AdminShopEditor {
                     && (!atomShop || emc.graph().atoms().values().stream().noneMatch(atom -> atom.pool().equals(poolId)))) {
                 modeOptions.add(new com.aether.dialog.DialogRegistry.Option(
                         "POOL:" + poolId,
-                        dialogs.render(admin, "ui-dialogs.admin-add-product.bind-pool", ShopMessages.tag("pool", poolId)),
+                        dialogs.render(admin, "ui-dialogs.admin-add-product.bind-pool", MessageBundle.unparsed("pool", poolId)),
                         false));
             }
         }
@@ -249,12 +249,12 @@ public final class AdminShopEditor {
         if (atomShop && finalPreviewUnlocks > 0) {
             subtitle.append(net.kyori.adventure.text.Component.newline())
                     .append(dialogs.render(admin, "ui-dialogs.admin-add-product.subtitle-unlock",
-                            ShopMessages.tag("count", finalPreviewUnlocks)));
+                            MessageBundle.unparsed("count", finalPreviewUnlocks)));
         }
         if (atomShop && !sccSiblings.isEmpty()) {
             subtitle.append(net.kyori.adventure.text.Component.newline())
                     .append(dialogs.render(admin, "ui-dialogs.admin-add-product.subtitle-scc",
-                            ShopMessages.tag("siblings", String.join(dialogs.raw(admin, "common.list-separator"), sccSiblings))));
+                            MessageBundle.unparsed("siblings", String.join(dialogs.raw(admin, "common.list-separator"), sccSiblings))));
         }
 
         String provider = detected.provider() != null ? detected.provider() + ":" + detected.providerId() : detected.material().name();
@@ -289,9 +289,9 @@ public final class AdminShopEditor {
                             Path file = shop.sourceFile() != null
                                     ? shop.sourceFile()
                                     : dataDir.resolve("shops").resolve(shopId + ".yml");
-                            ShopYamlDoc yml = Files.isRegularFile(file)
-                                    ? ShopYamlDoc.load(file)
-                                    : ShopYamlDoc.empty();
+                            YamlDocument yml = Files.isRegularFile(file)
+                                    ? YamlDocument.load(file)
+                                    : YamlDocument.empty();
                             if (!yml.contains("shop-id")) yml.set("shop-id", shopId);
                             String bp = "products." + finalProdId;
                             yml.set(bp + ".slot", slot);
@@ -340,7 +340,7 @@ public final class AdminShopEditor {
                                 for (var s : market.configuredCatalog().shops().values()) {
                                     if (s.sourceFile() == null || !Files.isRegularFile(s.sourceFile())) continue;
                                     boolean dirty = false;
-                                    ShopYamlDoc sy = ShopYamlDoc.load(s.sourceFile());
+                                    YamlDocument sy = YamlDocument.load(s.sourceFile());
                                     for (var p : s.products().values()) {
                                         String pk = com.aether.shop.plugin.emc.BukkitRecipeScanner.itemKey(p.displayItem());
                                         if (finalDownstreamListed.contains(pk)) {
@@ -376,19 +376,19 @@ public final class AdminShopEditor {
                             onCatalogMutated.run();
                             admin.getScheduler().run(plugin, _ -> {
                                 messages.send(admin, "admin.product-added",
-                                        ShopMessages.tag("id", finalProdId),
-                                        ShopMessages.tag("shop", shopId),
-                                        ShopMessages.tag("slot", slot));
+                                        MessageBundle.unparsed("id", finalProdId),
+                                        MessageBundle.unparsed("shop", shopId),
+                                        MessageBundle.unparsed("slot", slot));
                                 if (atomShop && finalPreviewUnlocks > 0) {
                                     messages.send(admin, "admin.emc-atom-added",
-                                            ShopMessages.tag("item", itemKey),
-                                            ShopMessages.tag("count", finalPreviewUnlocks));
+                                            MessageBundle.unparsed("item", itemKey),
+                                            MessageBundle.unparsed("count", finalPreviewUnlocks));
                                 }
                                 if (onDone != null) onDone.run();
                             }, null);
                         } catch (Exception ex) {
                             admin.getScheduler().run(plugin, _ -> messages.send(
-                                    admin, "admin.add-failed", ShopMessages.tag("error", safeError(ex))), null);
+                                    admin, "admin.add-failed", MessageBundle.unparsed("error", safeError(ex))), null);
                         }
                     });
                 }
@@ -405,7 +405,7 @@ public final class AdminShopEditor {
                 && eligibility.sccSiblings().stream().anyMatch(emc.graph().atoms()::containsKey)) {
             String anchor = eligibility.sccSiblings().stream().filter(emc.graph().atoms()::containsKey).findFirst().orElse("");
             body.append(net.kyori.adventure.text.Component.newline())
-                    .append(dialogs.render(admin, "ui-dialogs.emc-rejected.scc-note", ShopMessages.tag("anchor", anchor)));
+                    .append(dialogs.render(admin, "ui-dialogs.emc-rejected.scc-note", MessageBundle.unparsed("anchor", anchor)));
         } else if (eligibility.dependencyTree() != null) {
             body.append(net.kyori.adventure.text.Component.newline())
                     .append(dialogs.render(admin, "ui-dialogs.emc-rejected.dep-tree"));
@@ -458,18 +458,18 @@ public final class AdminShopEditor {
                         ? shop.sourceFile()
                         : dataDir.resolve("shops").resolve(shopId + ".yml");
                 if (!Files.isRegularFile(file)) return;
-                ShopYamlDoc yml = ShopYamlDoc.load(file);
+                YamlDocument yml = YamlDocument.load(file);
                 yml.set("products." + productId, null);
                 yml.save(file);
                 onCatalogMutated.run();
                 admin.getScheduler().run(plugin, _ -> {
                     messages.send(admin, "admin.product-removed",
-                            ShopMessages.tag("id", productId), ShopMessages.tag("shop", shopId));
+                            MessageBundle.unparsed("id", productId), MessageBundle.unparsed("shop", shopId));
                     if (onDone != null) onDone.run();
                 }, null);
             } catch (Exception ex) {
                 admin.getScheduler().run(plugin, _ -> messages.send(
-                        admin, "admin.remove-failed", ShopMessages.tag("error", safeError(ex))), null);
+                        admin, "admin.remove-failed", MessageBundle.unparsed("error", safeError(ex))), null);
             }
         });
     }
@@ -485,18 +485,18 @@ public final class AdminShopEditor {
                             Path file = shop.sourceFile() != null
                                     ? shop.sourceFile()
                                     : dataDir.resolve("shops").resolve(prod.shopId() + ".yml");
-                            ShopYamlDoc yml = ShopYamlDoc.load(file);
+                            YamlDocument yml = YamlDocument.load(file);
                             yml.set("products." + prod.productId() + ".slot", nextSlot);
                             yml.save(file);
                             onCatalogMutated.run();
                             admin.getScheduler().run(plugin, _ -> {
                                 messages.send(admin, "admin.product-moved",
-                                        ShopMessages.tag("id", prod.productId()), ShopMessages.tag("slot", nextSlot));
+                                        MessageBundle.unparsed("id", prod.productId()), MessageBundle.unparsed("slot", nextSlot));
                                 if (onDone != null) onDone.run();
                             }, null);
                         } catch (Exception ex) {
                             admin.getScheduler().run(plugin, _ -> messages.send(
-                                    admin, "admin.move-failed", ShopMessages.tag("error", safeError(ex))), null);
+                                    admin, "admin.move-failed", MessageBundle.unparsed("error", safeError(ex))), null);
                         }
                     });
                 }
@@ -509,7 +509,7 @@ public final class AdminShopEditor {
     public void openPoolEditor(Player admin, String poolId, @Nullable ShopDsl.ProductSpec previewProduct) {
         ShopDsl.PoolDef def = market.catalog().pools().get(poolId);
         if (def == null) {
-            messages.send(admin, "promo.pool-not-found", ShopMessages.tag("pool", poolId));
+            messages.send(admin, "promo.pool-not-found", MessageBundle.unparsed("pool", poolId));
             return;
         }
         var spec = def.spec();
@@ -573,10 +573,10 @@ public final class AdminShopEditor {
                                 secPath = "pools." + poolId;
                             }
                             Files.createDirectories(file.getParent());
-                            ShopYamlDoc yml = Files.isRegularFile(file)
-                                    ? ShopYamlDoc.load(file)
-                                    : ShopYamlDoc.empty();
-                            ShopYamlDoc sec = yml.createSection(secPath);
+                            YamlDocument yml = Files.isRegularFile(file)
+                                    ? YamlDocument.load(file)
+                                    : YamlDocument.empty();
+                            YamlDocument sec = yml.createSection(secPath);
                             sec.set("curve", curve);
                             sec.set("base-value", base);
                             sec.set("min-value", min);
@@ -593,10 +593,10 @@ public final class AdminShopEditor {
                             yml.save(file);
                             onCatalogMutated.run();
                             admin.getScheduler().run(plugin, _ -> messages.send(
-                                    admin, "admin.pool-saved", ShopMessages.tag("pool", poolId)), null);
+                                    admin, "admin.pool-saved", MessageBundle.unparsed("pool", poolId)), null);
                         } catch (Exception ex) {
                             admin.getScheduler().run(plugin, _ -> messages.send(
-                                    admin, "admin.save-failed", ShopMessages.tag("error", safeError(ex))), null);
+                                    admin, "admin.save-failed", MessageBundle.unparsed("error", safeError(ex))), null);
                         }
                     });
                 }
@@ -626,7 +626,7 @@ public final class AdminShopEditor {
                                 ? sp.sourceFile()
                                 : dataDir.resolve("shops").resolve(prod.shopId() + ".yml");
                         if (!Files.isRegularFile(file)) return;
-                        ShopYamlDoc yml = ShopYamlDoc.load(file);
+                        YamlDocument yml = YamlDocument.load(file);
                         String basePath = "products." + prod.productId();
                         yml.set(basePath + ".slot", (int) Math.clamp(parseLong(values.get("slot"), prod.slot()), 0L, 44L));
                         yml.set(basePath + ".limits.player.buy", parseLong(values.get("p_buy"), prod.limits().player().maxBuy()));
@@ -643,10 +643,10 @@ public final class AdminShopEditor {
                         yml.save(file);
                         onCatalogMutated.run();
                         admin.getScheduler().run(plugin, _ -> messages.send(
-                                admin, "admin.product-updated", ShopMessages.tag("id", prod.qualifiedId())), null);
+                                admin, "admin.product-updated", MessageBundle.unparsed("id", prod.qualifiedId())), null);
                     } catch (Exception ex) {
                         admin.getScheduler().run(plugin, _ -> messages.send(
-                                admin, "admin.save-failed", ShopMessages.tag("error", safeError(ex))), null);
+                                admin, "admin.save-failed", MessageBundle.unparsed("error", safeError(ex))), null);
                     }
                 });
         });
@@ -674,18 +674,18 @@ public final class AdminShopEditor {
                     var values = context.submission().values();
                     if ("clear".equals(actionId)) {
                         market.clearPoolPromotion(poolId);
-                        messages.send(admin, "promo.cleared", ShopMessages.tag("pool", poolId));
+                        messages.send(admin, "promo.cleared", MessageBundle.unparsed("pool", poolId));
                     } else {
                         double pct = Math.clamp(parsePositive(values.get("pct"), 0.0), 0.0, 80.0);
                         long hours = Math.max(0L, parseLong(values.get("hours"), 4L));
                         String label = String.valueOf(values.getOrDefault("label", defaultLabel));
                         if (pct <= 0.0) {
                             market.clearPoolPromotion(poolId);
-                            messages.send(admin, "promo.cleared", ShopMessages.tag("pool", poolId));
+                            messages.send(admin, "promo.cleared", MessageBundle.unparsed("pool", poolId));
                         } else {
                             market.setPoolPromotion(poolId, pct / 100.0, hours * 3_600_000L, label);
                             messages.send(admin, "promo.applied",
-                                    ShopMessages.tag("pool", poolId), ShopMessages.tag("pct", (int) Math.round(pct)));
+                                    MessageBundle.unparsed("pool", poolId), MessageBundle.unparsed("pct", (int) Math.round(pct)));
                         }
                     }
                     if (onDone != null) onDone.run();
@@ -705,7 +705,7 @@ public final class AdminShopEditor {
                     double target = "reset".equals(actionId) ? med : Math.max(1.0, parsePositive(values.get("stock"), cur));
                     if (market.setPoolStock(poolId, target)) {
                         messages.send(admin, "admin.pool-stock-updated",
-                                ShopMessages.tag("pool", poolId), ShopMessages.tag("stock", Math.round(target)));
+                                MessageBundle.unparsed("pool", poolId), MessageBundle.unparsed("stock", Math.round(target)));
                     }
                     if (onDone != null) onDone.run();
                 }

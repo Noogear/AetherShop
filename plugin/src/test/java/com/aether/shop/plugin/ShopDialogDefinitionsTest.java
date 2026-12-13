@@ -1,8 +1,8 @@
 package com.aether.shop.plugin;
 
+import com.aether.config.paper.MessageBundle;
+import com.aether.config.yaml.YamlDocument;
 import com.aether.dialog.DialogRegistry;
-import com.aether.shop.plugin.config.ShopMessages;
-import com.aether.shop.plugin.config.ShopYamlDoc;
 import com.aether.shop.plugin.ui.ShopDialogHost;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -25,11 +25,12 @@ class ShopDialogDefinitionsTest {
     @TempDir Path langRoot;
 
     @Test void packagedDialogDefinitionsCompileAsOneSnapshotWithFullTranslations() throws Exception {
-        var messages = new ShopMessages(ShopMessages.createConfigManager(), langRoot,
-                name -> ShopDialogDefinitionsTest.class.getResourceAsStream("/" + name), "zh_CN");
-        assertTrue(messages.bundle().loadedLocales().contains(Locale.SIMPLIFIED_CHINESE), "zh_CN must be seeded and loaded");
-        assertTrue(messages.bundle().loadedLocales().contains(Locale.US), "en_US must be seeded and loaded");
-        var registry = new DialogRegistry(messages.bundle());
+        var messages = MessageBundle.loadDefault(ShopBootstrapModules.createConfigManager(), langRoot,
+                name -> ShopDialogDefinitionsTest.class.getResourceAsStream("/" + name), "zh_CN",
+                "lang/zh_CN.yml", "lang/en_US.yml");
+        assertTrue(messages.loadedLocales().contains(Locale.SIMPLIFIED_CHINESE), "zh_CN must be seeded and loaded");
+        assertTrue(messages.loadedLocales().contains(Locale.US), "en_US must be seeded and loaded");
+        var registry = new DialogRegistry(messages);
         try (var ignored = registry.registerValidationStubs(
                 List.of("shop:submit", "shop:cancel"),
                 List.of("shop:quick-buttons"),
@@ -51,8 +52,8 @@ class ShopDialogDefinitionsTest {
     }
 
     @Test void zhCnAndEnUsBundlesHaveFullKeyAndPlaceholderParity() throws Exception {
-        ShopYamlDoc zh = loadYaml("/lang/zh_CN.yml");
-        ShopYamlDoc en = loadYaml("/lang/en_US.yml");
+        YamlDocument zh = loadYaml("/lang/zh_CN.yml");
+        YamlDocument en = loadYaml("/lang/en_US.yml");
         Set<String> zhKeys = zh.leafKeys();
         Set<String> enKeys = en.leafKeys();
         Set<String> missingInEn = new TreeSet<>(zhKeys);
@@ -72,10 +73,10 @@ class ShopDialogDefinitionsTest {
         }
     }
 
-    private static ShopYamlDoc loadYaml(String resourcePath) throws Exception {
+    private static YamlDocument loadYaml(String resourcePath) throws Exception {
         try (var in = ShopDialogDefinitionsTest.class.getResourceAsStream(resourcePath)) {
             assertNotNull(in, "Missing resource: " + resourcePath);
-            return ShopYamlDoc.load(new InputStreamReader(in, StandardCharsets.UTF_8), resourcePath);
+            return YamlDocument.load(new InputStreamReader(in, StandardCharsets.UTF_8), resourcePath);
         }
     }
 

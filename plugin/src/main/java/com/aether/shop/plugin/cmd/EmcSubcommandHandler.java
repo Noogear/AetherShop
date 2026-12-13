@@ -8,8 +8,8 @@ import com.aether.economy.ledger.TxChannel;
 import com.aether.economy.pricing.PricingEngineSPI;
 import com.aether.shop.api.model.TradeQuote;
 import com.aether.shop.engine.emc.RecipeGraphEngine;
-import com.aether.shop.plugin.config.ShopMessages;
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.paper.MessageBundle;
+import com.aether.config.yaml.YamlDocument;
 import com.aether.shop.plugin.emc.BukkitRecipeScanner;
 import com.aether.shop.plugin.emc.EmcCatalog;
 import com.aether.shop.plugin.emc.EmcOverridesStore;
@@ -43,7 +43,7 @@ public final class EmcSubcommandHandler {
     private final MarketService market;
     private final TransactionPipeline pipeline;
     private final ShopMenus menus;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private final Runnable reloadCallback;
 
@@ -52,7 +52,7 @@ public final class EmcSubcommandHandler {
             MarketService market,
             TransactionPipeline pipeline,
             ShopMenus menus,
-            ShopMessages messages,
+            MessageBundle messages,
             Supplier<EconomyLedgerService> ledgerSupplier,
             Runnable reloadCallback
     ) {
@@ -285,10 +285,10 @@ public final class EmcSubcommandHandler {
                 plugin.getLogger());
     }
 
-    private void updateEmcYamlAsync(CommandSender sender, Path file, Consumer<ShopYamlDoc> change) {
+    private void updateEmcYamlAsync(CommandSender sender, Path file, Consumer<YamlDocument> change) {
         Thread.startVirtualThread(() -> {
             try {
-                ShopYamlDoc yaml = ShopYamlDoc.load(file);
+                YamlDocument yaml = YamlDocument.load(file);
                 change.accept(yaml);
                 yaml.saveAtomic(file);
                 reloadCallback.run();

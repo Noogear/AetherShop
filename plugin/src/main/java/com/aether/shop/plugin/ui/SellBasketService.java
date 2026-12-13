@@ -10,7 +10,7 @@ import com.aether.economy.pricing.PricingEngineSPI.TradeSide;
 import com.aether.gui.reactive.EphemeralStagingWidget;
 import com.aether.item.InventoryOps;
 import com.aether.item.ItemSignature;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.orders.BuyOrderService;
@@ -63,7 +63,7 @@ public final class SellBasketService implements Listener, AutoCloseable {
     private final @Nullable BuyOrderService buyOrders;
     private final EscrowService escrow;
     private final @Nullable WorthPacketOverlay worthOverlay;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
 
     public SellBasketService(
@@ -73,7 +73,7 @@ public final class SellBasketService implements Listener, AutoCloseable {
             @Nullable BuyOrderService buyOrders,
             EscrowService escrow,
             @Nullable WorthPacketOverlay worthOverlay,
-            ShopMessages messages,
+            MessageBundle messages,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -202,9 +202,9 @@ public final class SellBasketService implements Listener, AutoCloseable {
                 ? messages.raw(player, "shop.quick-sell-bo-note").replace("{bo_count}", String.valueOf(summary.buyOrderItems()))
                 : "";
         messages.send(player, "basket.settled",
-                ShopMessages.tag("count", summary.soldItems()),
-                ShopMessages.parsedTag("payout", payoutText.toString()),
-                ShopMessages.parsedTag("bo_note", boNote));
+                MessageBundle.unparsed("count", summary.soldItems()),
+                MessageBundle.parsed("payout", payoutText.toString()),
+                MessageBundle.parsed("bo_note", boNote));
     }
 
     private void renderControls(Player player, Inventory inv, List<ItemStack> staged) {

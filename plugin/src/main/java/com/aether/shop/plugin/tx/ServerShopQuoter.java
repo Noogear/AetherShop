@@ -15,7 +15,7 @@ import com.aether.item.InventoryOps;
 import com.aether.shop.api.model.TradeQuote;
 import com.aether.shop.api.progression.OneBlockProgressionProvider.ProgressionSnapshot;
 import com.aether.shop.engine.pricing.LiquidityPool;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import org.bukkit.Bukkit;
@@ -41,13 +41,13 @@ final class ServerShopQuoter {
 
     private final @Nullable Plugin plugin;
     private final MarketService market;
-    private final @Nullable ShopMessages messages;
+    private final @Nullable MessageBundle messages;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
 
     ServerShopQuoter(
             @Nullable Plugin plugin,
             MarketService market,
-            @Nullable ShopMessages messages,
+            @Nullable MessageBundle messages,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) {
         this.plugin = plugin;
@@ -305,7 +305,7 @@ final class ServerShopQuoter {
         if (messages == null) return base;
         Locale loc = messages.resolveLocale(player);
         return EvalContext.withLangResolver(base, (key, res) ->
-                messages.raw(loc, key, "").isBlank() ? null : messages.render(key, loc, res));
+                messages.raw(loc, key, "").isBlank() ? null : messages.render(loc, key, res));
     }
 
     String failReason(@Nullable Player player, String key) {

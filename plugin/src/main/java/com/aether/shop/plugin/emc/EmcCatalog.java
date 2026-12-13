@@ -10,7 +10,7 @@ import com.aether.shop.engine.emc.RecipeGraphEngine.Atom;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Plan;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Recipe;
 import com.aether.shop.engine.pricing.ProgressiveSellSchedule;
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.yaml.YamlDocument;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import org.bukkit.Material;
 
@@ -37,12 +37,12 @@ public record EmcCatalog(
     public static final String SHOP = "emc";
 
     public static EmcCatalog build(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
-                                   EmcConfig config, ShopYamlDoc overrides, Logger logger) {
+                                   EmcConfig config, YamlDocument overrides, Logger logger) {
         return build(base, scan, config, overrides, Action.Registry.core(), logger);
     }
 
     public static EmcCatalog build(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
-                                   EmcConfig config, ShopYamlDoc overrides,
+                                   EmcConfig config, YamlDocument overrides,
                                    Action.Registry actionRegistry, Logger logger) {
         Action.Registry actions = actionRegistry != null ? actionRegistry : Action.Registry.core();
         long start = System.nanoTime();

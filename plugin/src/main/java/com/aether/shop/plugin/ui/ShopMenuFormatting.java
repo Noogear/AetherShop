@@ -12,7 +12,7 @@ import com.aether.shop.api.model.TradeQuote;
 import com.aether.shop.api.model.TradeResult;
 import com.aether.shop.engine.pricing.LiquidityPool;
 import com.aether.shop.plugin.auction.AuctionHouseService;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.orders.BuyOrderService;
@@ -67,7 +67,7 @@ final class ShopMenuFormatting {
     private final PlayerShopService playerShops;
     private final AuctionHouseService auctions;
     private final BuyOrderService buyOrders;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
 
     ShopMenuFormatting(
@@ -76,7 +76,7 @@ final class ShopMenuFormatting {
             PlayerShopService playerShops,
             AuctionHouseService auctions,
             BuyOrderService buyOrders,
-            ShopMessages messages,
+            MessageBundle messages,
             Supplier<EconomyLedgerService> ledgerSupplier
     ) {
         this.market = market;
@@ -360,8 +360,8 @@ final class ShopMenuFormatting {
     void reportTradeResult(Player player, TradeResult res, boolean buy) {
         if (!res.success()) {
             messages.send(player, "shop.trade-failed",
-                    ShopMessages.tag("code", res.statusCode()),
-                    ShopMessages.tag("reason", res.message() != null ? res.message() : ""));
+                    MessageBundle.unparsed("code", res.statusCode()),
+                    MessageBundle.unparsed("reason", res.message() != null ? res.message() : ""));
             return;
         }
         TradeQuote q = res.quote();
@@ -370,9 +370,9 @@ final class ShopMenuFormatting {
                 ? rawFmt(player, "shop.overflow-escrow", "count", res.escrowedItems())
                 : "";
         messages.send(player, buy ? "shop.buy-success" : "shop.sell-success",
-                ShopMessages.tag("qty", res.actualQuantity()),
-                ShopMessages.tag("price", priceStr),
-                ShopMessages.parsedTag("overflow", overflow));
+                MessageBundle.unparsed("qty", res.actualQuantity()),
+                MessageBundle.unparsed("price", priceStr),
+                MessageBundle.parsed("overflow", overflow));
     }
 
     long estimateServerBuyMinor(ItemStack stack) {

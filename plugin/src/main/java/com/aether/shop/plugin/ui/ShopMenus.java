@@ -18,7 +18,8 @@ import com.aether.gui.reactive.QueryFilterState;
 import com.aether.gui.reactive.SlotSubscriptionBus;
 import com.aether.shop.api.model.TradeQuote;
 import com.aether.shop.plugin.auction.AuctionHouseService;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.core.ConfigManager;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.hook.EcosystemBridges;
 import com.aether.shop.plugin.market.MarketService;
@@ -134,7 +135,7 @@ public final class ShopMenus implements Listener {
     private final EscrowService escrow;
     private final AdminShopEditor adminEditor;
     private final SlotSubscriptionBus subscriptionBus;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private final Supplier<EconomyReports> reportsSupplier;
     private final ShopMenuFormatting fmt;
@@ -155,7 +156,8 @@ public final class ShopMenus implements Listener {
             SellBasketService sellBasket,
             AdminShopEditor adminEditor,
             SlotSubscriptionBus subscriptionBus,
-            ShopMessages messages,
+            ConfigManager configManager,
+            MessageBundle messages,
             ShopDialogHost dialogs,
             Supplier<EconomyLedgerService> ledgerSupplier,
             Supplier<EconomyReports> reportsSupplier,
@@ -182,10 +184,10 @@ public final class ShopMenus implements Listener {
 
         this.menuHost = DeclarativeMenuHost.builder(plugin)
                 .setupSparrowUi()
-                .messages(messages.bundle(), messages.bundle()::resolveLocale)
+                .messages(messages, messages::resolveLocale)
                 .menusDirectory(
                         plugin.getDataFolder().toPath().resolve("menus"),
-                        messages.configManager(),
+                        Objects.requireNonNull(configManager, "configManager"),
                         PaperDiagnostics.resourceProvider(plugin),
                         DEFAULT_MENU_RESOURCES
                 )
@@ -235,11 +237,11 @@ public final class ShopMenus implements Listener {
         if ("emc".equals(shopId)) market.accessRecipes();
         ShopDsl.ShopSpec shop = market.catalog().shops().get(shopId);
         if (shop == null) {
-            messages.send(player, "shop.not-found", ShopMessages.tag("shop", shopId));
+            messages.send(player, "shop.not-found", MessageBundle.unparsed("shop", shopId));
             return;
         }
         if (shop.permission() != null && !player.hasPermission(shop.permission())) {
-            messages.send(player, "shop.no-permission", ShopMessages.tag("shop", shopId));
+            messages.send(player, "shop.no-permission", MessageBundle.unparsed("shop", shopId));
             return;
         }
         clearViewerSession(player.getUniqueId());
@@ -505,7 +507,7 @@ public final class ShopMenus implements Listener {
         }
         if (best != null) {
             messages.send(player, wantSell ? "shop.click-search-sell" : "shop.click-search-buy",
-                    ShopMessages.tag("shop", best.shopId()));
+                    MessageBundle.unparsed("shop", best.shopId()));
             if ("emc".equals(best.shopId())) openServerShop(player, best.shopId(), "=" + best.productId());
             else openServerShop(player, best.shopId());
             return;

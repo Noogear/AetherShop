@@ -1,6 +1,6 @@
 package com.aether.shop.plugin.emc;
 
-import com.aether.shop.plugin.config.ShopYamlDoc;
+import com.aether.config.yaml.YamlDocument;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -15,7 +15,7 @@ import java.util.logging.Logger;
 
 /**
  * Atomic YAML persistence for {@code settings/emc_overrides.yml} backed by {@code aether-config}
- * ({@link ShopYamlDoc}) using ASCII US (31) separator so keys with ':' and '.' work seamlessly.
+ * ({@link YamlDocument}) using ASCII US (31) separator so keys with ':' and '.' work seamlessly.
  */
 public final class EmcOverridesStore {
     private static final char SEPARATOR = 31;
@@ -25,22 +25,22 @@ public final class EmcOverridesStore {
 
     public static String path(String... parts) { return String.join(String.valueOf(SEPARATOR), parts); }
 
-    public static ShopYamlDoc empty() {
-        return ShopYamlDoc.empty(SEPARATOR);
+    public static YamlDocument empty() {
+        return YamlDocument.empty(SEPARATOR);
     }
 
-    public static ShopYamlDoc read(Path file) throws IOException {
-        return ShopYamlDoc.load(file, SEPARATOR);
+    public static YamlDocument read(Path file) throws IOException {
+        return YamlDocument.load(file, SEPARATOR);
     }
 
-    public static synchronized void update(Path file, Consumer<ShopYamlDoc> edit) throws IOException {
-        ShopYamlDoc yaml = read(file);
+    public static synchronized void update(Path file, Consumer<YamlDocument> edit) throws IOException {
+        YamlDocument yaml = read(file);
         edit.accept(yaml);
         yaml.saveAtomic(file);
     }
 
     /** Executes an atomic override update on a tracked Java 25 virtual thread (zero main-thread disk I/O). */
-    public static CompletableFuture<Void> updateAsync(Path file, Consumer<ShopYamlDoc> edit,
+    public static CompletableFuture<Void> updateAsync(Path file, Consumer<YamlDocument> edit,
                                                       @Nullable Runnable onSuccess, @Nullable Logger logger) {
         CompletableFuture<Void> future = new CompletableFuture<>();
         PENDING_WRITES.add(future);

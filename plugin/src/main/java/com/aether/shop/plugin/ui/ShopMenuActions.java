@@ -10,7 +10,7 @@ import com.aether.gui.menu.MenuRegistry;
 import com.aether.item.InventoryOps;
 import com.aether.item.ItemSignature;
 import com.aether.shop.plugin.auction.AuctionHouseService;
-import com.aether.shop.plugin.config.ShopMessages;
+import com.aether.config.paper.MessageBundle;
 import com.aether.shop.plugin.dsl.ShopDsl;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.orders.BuyOrderService;
@@ -42,7 +42,7 @@ final class ShopMenuActions implements MenuModule {
     private final EscrowService escrow;
     private final SellBasketService sellBasket;
     private final AdminShopEditor adminEditor;
-    private final ShopMessages messages;
+    private final MessageBundle messages;
     private final ShopDialogHost dialogs;
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private final Runnable reloadPluginCallback;
@@ -58,7 +58,7 @@ final class ShopMenuActions implements MenuModule {
             EscrowService escrow,
             SellBasketService sellBasket,
             AdminShopEditor adminEditor,
-            ShopMessages messages,
+            MessageBundle messages,
             ShopDialogHost dialogs,
             Supplier<EconomyLedgerService> ledgerSupplier,
             Runnable reloadPluginCallback,
