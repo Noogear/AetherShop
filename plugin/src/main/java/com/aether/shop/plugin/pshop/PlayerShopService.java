@@ -401,12 +401,30 @@ public final class PlayerShopService {
         }
     }
 
-    /** Activates holograms only for chunks ALREADY loaded by the server on plugin startup (never forces loads). */
+    /** Activates holograms only for known shop chunks ALREADY loaded by the server on startup (Folia region-safe, never forces loads). */
     public void activateAlreadyLoadedChunks() {
         if (Bukkit.getServer() == null) return;
-        for (World w : Bukkit.getWorlds()) {
-            for (var chunk : w.getLoadedChunks()) {
-                onChunkLoad(w.getName(), chunk.getX(), chunk.getZ());
+        for (var entry : worlds.entrySet()) {
+            String worldName = entry.getKey();
+            World w = Bukkit.getWorld(worldName);
+            if (w == null) continue;
+            long[] chunkKeys;
+            WorldSpatialIndex wi = entry.getValue();
+            synchronized (wi) {
+                chunkKeys = wi.byChunk.keySet().toLongArray();
+            }
+            for (long ck : chunkKeys) {
+                int cx = (int) (ck >> 32);
+                int cz = (int) ck;
+                if (plugin != null && plugin.isEnabled()) {
+                    Bukkit.getRegionScheduler().execute(plugin, w, cx, cz, () -> {
+                        if (w.isChunkLoaded(cx, cz)) {
+                            onChunkLoad(worldName, cx, cz);
+                        }
+                    });
+                } else if (w.isChunkLoaded(cx, cz)) {
+                    onChunkLoad(worldName, cx, cz);
+                }
             }
         }
     }

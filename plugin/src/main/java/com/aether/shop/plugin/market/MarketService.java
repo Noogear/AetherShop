@@ -1106,8 +1106,58 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
                 changedShops.forEach(sid -> subscriptionBus.publish("shop:" + sid));
                 subscriptionBus.publish("emc:catalog");
             }
-            rebuildWorthSnapshot(changed);
+            scheduleWorthRebuild(changed);
         }
+    }
+
+    private final java.util.Set<String> pendingWorthPools = ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.atomic.AtomicBoolean worthFullRebuildPending = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicBoolean worthRebuildScheduled = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.ScheduledExecutorService worthDebouncer =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+                    Thread.ofPlatform().daemon().name("AetherShop-Worth").factory());
+
+    /** Coalesces rapid trade-driven worth updates into a single 250ms debounced async rebuild (sync in headless tests). */
+    public void scheduleWorthRebuild(@Nullable Set<String> changedPools) {
+        if (Bukkit.getServer() == null) {
+            rebuildWorthSnapshot(changedPools);
+            return;
+        }
+        if (changedPools == null || changedPools.isEmpty()) {
+            worthFullRebuildPending.set(true);
+        } else {
+            pendingWorthPools.addAll(changedPools);
+        }
+        if (worthRebuildScheduled.compareAndSet(false, true)) {
+            worthDebouncer.schedule(this::drainScheduledWorthRebuild, 250L, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private void drainScheduledWorthRebuild() {
+        worthRebuildScheduled.set(false);
+        boolean full = worthFullRebuildPending.getAndSet(false);
+        Set<String> batch = null;
+        if (!full) {
+            batch = new HashSet<>();
+            var it = pendingWorthPools.iterator();
+            while (it.hasNext()) {
+                String id = it.next();
+                it.remove();
+                batch.add(id);
+            }
+            if (batch.isEmpty()) return;
+        } else {
+            pendingWorthPools.clear();
+        }
+        try {
+            rebuildWorthSnapshot(full ? null : batch);
+        } catch (Throwable ex) {
+            if (logger != null) logger.warning("Debounced worth snapshot rebuild failed: " + ex.getMessage());
+        }
+    }
+
+    public void shutdownWorthDebouncer() {
+        worthDebouncer.shutdownNow();
     }
 
     private static String stripQuoteSuffix(String id) {
@@ -1281,9 +1331,8 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI {
     private void firePriceChange(String poolId, long oldBuy, long newBuy, long oldSell, long newSell, double stock, long epoch) {
         if (Bukkit.getServer() == null) return;
         try {
-            if (com.aether.runtime.PaperRuntime.isCurrentThreadAsync()) {
-                Bukkit.getPluginManager().callEvent(new MarketPriceChangeEvent(poolId, oldBuy, newBuy, oldSell, newSell, stock, epoch));
-            }
+            com.aether.runtime.PaperRuntime.callEventAsync(null,
+                    () -> new MarketPriceChangeEvent(poolId, oldBuy, newBuy, oldSell, newSell, stock, epoch));
         } catch (Throwable ignored) {
         }
     }

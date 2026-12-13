@@ -43,6 +43,7 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
 
     private record ShopVisualSet(String textId, String itemId, String hitId, TextHologram text, ItemHologram item, InteractionHologram hit) {}
 
+    private final Plugin plugin;
     private final HologramManager holograms;
     private final PacketInteractionRouter<UUID> interactionRouter;
     private final @Nullable PaperChunkVisibilityBridge.Handle bridgeHandle;
@@ -59,7 +60,7 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
             Supplier<EconomyLedgerService> ledgerSupplier,
             PacketInteractionRouter.ClickHandler<UUID> clickHandler
     ) {
-        Objects.requireNonNull(plugin, "plugin");
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.viewDistance = Math.max(8.0, viewDistance);
         this.messages = Objects.requireNonNull(messages, "messages");
         this.ledgerSupplier = Objects.requireNonNull(ledgerSupplier, "ledgerSupplier");
@@ -181,11 +182,9 @@ public final class PlayerShopHologramManager implements PlayerShopService.ShopVi
         return stack.getType().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
     }
 
-    private static String resolveOwnerName(UUID ownerUuid) {
+    private String resolveOwnerName(UUID ownerUuid) {
         if (Bukkit.getServer() == null) return ownerUuid.toString().substring(0, 8);
-        OfflinePlayer op = Bukkit.getOfflinePlayer(ownerUuid);
-        String name = op.getName();
-        return name != null && !name.isBlank() ? name : ownerUuid.toString().substring(0, 8);
+        return com.aether.runtime.PlayerIdentityCache.sharedOrLocal(plugin).nameOrShortUuid(ownerUuid);
     }
 
     @Override

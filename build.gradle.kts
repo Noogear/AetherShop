@@ -1,13 +1,25 @@
-subprojects {
-    apply(plugin = "java-library")
+plugins {
+    id("com.aether.java25") apply false
+    id("com.aether.library") apply false
+    id("com.aether.plugin") apply false
+    id("com.aether.purity")
+}
+
+allprojects {
     group = "com.aether.shop"
-    version = "0.1.0"
+    version = providers.gradleProperty("version").orElse("0.1.0").get()
 
-    repositories { mavenCentral() }
-
-    extensions.configure<JavaPluginExtension> {
-        toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+    repositories {
+        mavenLocal()
+        mavenCentral()
+        maven("https://repo.papermc.io/repository/maven-public/")
+        maven("https://repo.codemc.io/repository/maven-releases/")
+        maven("https://repo.momirealms.net/releases/")
+        maven("https://repo.momirealms.net/snapshots/")
+        maven("https://repo.extendedclip.com/releases/")
     }
-    tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
-    tasks.withType<Test>().configureEach { useJUnitPlatform() }
+}
+
+aetherPurity {
+    forbiddenApiImportPrefixes.set(listOf("com.aether.shop.engine.", "com.aether.shop.plugin."))
 }
