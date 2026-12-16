@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Full Paper 26.3 native {@code Dialog} Admin Workbench backend supporting:
  * <ul>
- *   <li>One-click product listing (auto-detecting vanilla/CraftEngine/IA/Nexo/AetherChests/AetherMinions items,
+ *   <li>One-click product listing (auto-detecting vanilla/CraftEngine/AetherChests/AetherMinions items,
  *       choosing shared pool OR per-product inline exclusive value curve, auto-picking free slot);</li>
  *   <li>Instant product delisting (removal), slot relocation, shop creation &amp; deletion;</li>
  *   <li>Live curve &amp; pool parameter editing (both shared pools AND {@code inline:<shop>:<prod>} curves);</li>
@@ -717,7 +717,7 @@ public final class AdminShopEditor {
     private record DetectedItem(@Nullable String provider, @Nullable String providerId, Material material, String defaultProductId) {}
 
     private static DetectedItem detectItemSpec(ItemStack item) {
-        // 1. Unified CustomItemRegistry (CraftEngine / ItemsAdder / Nexo / Oraxen / AetherChests / AetherMinions / ...)
+        // 1. Unified CustomItemRegistry (CraftEngine / AetherChests / AetherMinions / ...)
         String customId = CustomItemRegistry.identify(item);
         if (customId != null && !customId.isBlank()) {
             int colon = customId.indexOf(':');

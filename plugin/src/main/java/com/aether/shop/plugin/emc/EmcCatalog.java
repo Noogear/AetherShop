@@ -1,6 +1,6 @@
 package com.aether.shop.plugin.emc;
 
-import com.aether.action.Action;
+import com.aether.action.ActionRegistry;
 import com.aether.action.ConditionExpr;
 import com.aether.action.ReactionPlan;
 import com.aether.shop.engine.emc.AtomEligibilityValidator;
@@ -38,13 +38,13 @@ public record EmcCatalog(
 
     public static EmcCatalog build(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
                                    EmcConfig config, YamlDocument overrides, Logger logger) {
-        return build(base, scan, config, overrides, Action.Registry.core(), logger);
+        return build(base, scan, config, overrides, ActionRegistry.createDefault(), logger);
     }
 
     public static EmcCatalog build(ShopDsl.ShopCatalog base, BukkitRecipeScanner.Scan scan,
                                    EmcConfig config, YamlDocument overrides,
-                                   Action.Registry actionRegistry, Logger logger) {
-        Action.Registry actions = actionRegistry != null ? actionRegistry : Action.Registry.core();
+                                   ActionRegistry actionRegistry, Logger logger) {
+        ActionRegistry actions = actionRegistry != null ? actionRegistry : ActionRegistry.createDefault();
         long start = System.nanoTime();
         if (!config.enabled()) {
             var empty = RecipeGraphEngine.build(List.of(), Map.of(), 1, 1);

@@ -1,6 +1,6 @@
 package com.aether.shop.plugin.dsl;
 
-import com.aether.action.Action;
+import com.aether.action.ActionRegistry;
 import com.aether.action.ConditionExpr;
 import com.aether.action.ReactionPlan;
 import com.aether.action.ReactionSpec;
@@ -263,7 +263,7 @@ public final class ShopDsl {
             String defaultCurrencyKey,
             @Nullable Logger logger
     ) {
-        return loadAll(dataDir, currencies, globalChannelPolicies, defaultCurrencyKey, Action.Registry.core(), logger);
+        return loadAll(dataDir, currencies, globalChannelPolicies, defaultCurrencyKey, ActionRegistry.createDefault(), logger);
     }
 
     public static ShopCatalog loadAll(
@@ -271,10 +271,10 @@ public final class ShopDsl {
             CurrencyRegistry currencies,
             Map<TxChannel, ChannelPolicy> globalChannelPolicies,
             String defaultCurrencyKey,
-            @Nullable Action.Registry actionRegistry,
+            @Nullable ActionRegistry actionRegistry,
             @Nullable Logger logger
     ) {
-        Action.Registry actions = actionRegistry != null ? actionRegistry : Action.Registry.core();
+        ActionRegistry actions = actionRegistry != null ? actionRegistry : ActionRegistry.createDefault();
         List<String> diagnostics = new ArrayList<>();
         Map<String, PoolDef> pools = loadPools(dataDir.resolve("settings/liquidity_pools.yml"), globalChannelPolicies, defaultCurrencyKey, diagnostics);
         Map<String, TemplateSpec> templates = loadTemplates(dataDir.resolve("templates"), currencies, defaultCurrencyKey, actions, diagnostics);
@@ -417,7 +417,7 @@ public final class ShopDsl {
     }
 
     private static Map<String, TemplateSpec> loadTemplates(Path dir, CurrencyRegistry currencies,
-                                                           String defaultCurrency, Action.Registry actions,
+                                                           String defaultCurrency, ActionRegistry actions,
                                                            List<String> diags) {
         Map<String, TemplateSpec> out = new LinkedHashMap<>();
         if (!Files.isDirectory(dir)) return out;
@@ -466,7 +466,7 @@ public final class ShopDsl {
     private static Map<String, ShopSpec> loadShops(Path dir, Map<String, PoolDef> pools,
                                                    Map<String, TemplateSpec> templates,
                                                    Map<TxChannel, ChannelPolicy> globalChannels,
-                                                   String defaultCurrency, Action.Registry actions,
+                                                   String defaultCurrency, ActionRegistry actions,
                                                    List<String> diags) {
         Map<String, ShopSpec> out = new LinkedHashMap<>();
         if (!Files.isDirectory(dir)) return out;
@@ -488,13 +488,13 @@ public final class ShopDsl {
                                                     Map<String, TemplateSpec> templates,
                                                     Map<TxChannel, ChannelPolicy> globalChannels,
                                                     String defaultCurrency, List<String> diags) {
-        return loadSingleShop(file, pools, templates, globalChannels, defaultCurrency, Action.Registry.core(), diags);
+        return loadSingleShop(file, pools, templates, globalChannels, defaultCurrency, ActionRegistry.createDefault(), diags);
     }
 
     public static @Nullable ShopSpec loadSingleShop(Path file, Map<String, PoolDef> pools,
                                                     Map<String, TemplateSpec> templates,
                                                     Map<TxChannel, ChannelPolicy> globalChannels,
-                                                    String defaultCurrency, Action.Registry actions,
+                                                    String defaultCurrency, ActionRegistry actions,
                                                     List<String> diags) {
         YamlDocument yml = YamlDocument.loadOrEmpty(file);
         String shopId = yml.getString("shop-id", file.getFileName().toString().replaceFirst("\\.yml$", ""));
@@ -654,7 +654,7 @@ public final class ShopDsl {
             boolean isBuySide,
             List<LoreHint> hintSink,
             ProgressiveSellSchedule[] scheduleOut,
-            Action.Registry actions,
+            ActionRegistry actions,
             List<String> diags,
             String path
     ) {
@@ -774,7 +774,7 @@ public final class ShopDsl {
         return new ItemEntry(provider, id, mat, displayName, Math.max(1, amount), policy, weight);
     }
 
-    private static List<LoreHint> parseLoreHints(List<Map<?, ?>> rawList, Action.Registry actions, List<String> diags, String path) {
+    private static List<LoreHint> parseLoreHints(List<Map<?, ?>> rawList, ActionRegistry actions, List<String> diags, String path) {
         List<LoreHint> out = new ArrayList<>();
         for (Map<?, ?> raw : rawList) {
             String when = raw.get("when") != null ? String.valueOf(raw.get("when")).trim() : "";
@@ -793,7 +793,7 @@ public final class ShopDsl {
         return out;
     }
 
-    private static List<ConditionExpr> compileConditions(List<String> lines, Action.Registry actions, List<String> diags, String path) {
+    private static List<ConditionExpr> compileConditions(List<String> lines, ActionRegistry actions, List<String> diags, String path) {
         List<ConditionExpr> out = new ArrayList<>(lines.size());
         for (String line : lines) {
             if (line == null || line.isBlank()) continue;
@@ -816,7 +816,7 @@ public final class ShopDsl {
         }
     }
 
-    private static ReactionPlan compileReactionPlan(List<ReactionSpec> specs, Action.Registry actions, List<String> diags, String path) {
+    private static ReactionPlan compileReactionPlan(List<ReactionSpec> specs, ActionRegistry actions, List<String> diags, String path) {
         if (specs.isEmpty()) return ReactionPlan.EMPTY;
         try {
             return actions.compilePlan(specs);

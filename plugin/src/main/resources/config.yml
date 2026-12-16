@@ -20,7 +20,7 @@ emc-mode:
   #   STRICT_ROOT（严格仅允许最上游根矿石）
   smelting-conflict-policy: CUT_AND_PROMPT
 
-  # 是否自动纳入自定义物品插件（Craftorithm / CraftEngine / ItemsAdder / Nexo / Oraxen / AetherChests）的配方与产物
+  # 是否自动纳入自定义物品插件（Craftorithm / CraftEngine / AetherChests）的配方与产物
   include-custom-recipes: true
   # 是否纳入 Paper 26.3 原生酿造台配方（org.bukkit.inventory.BrewingRecipe）
   include-brewing-recipes: false
@@ -41,9 +41,6 @@ emc-mode:
     - "io.papermc.paper.event.server.ServerResourcesReloadedEvent"
     - "pers.yufiria.craftorithm.api.event.CraftorithmReloadDoneEvent"
     - "net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent"
-    - "dev.lone.itemsadder.api.Events.ItemsAdderLoadDataEvent"
-    - "com.nexomc.nexo.api.events.NexoItemsLoadedEvent"
-    - "io.th0rgal.oraxen.api.events.OraxenItemsLoadedEvent"
 
   # 豁免商店白名单：白名单内的商店不受“仅允许上架原子”约束（适合黑市限量抽奖、礼包、宠物解锁等）
   exempt-shops:

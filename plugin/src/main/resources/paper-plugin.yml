@@ -16,9 +16,6 @@ dependencies:
     PlaceholderAPI: {load: BEFORE, required: false, join-classpath: true}
     Craftorithm: {load: BEFORE, required: false, join-classpath: true}
     CraftEngine: {load: BEFORE, required: false, join-classpath: true}
-    ItemsAdder: {load: BEFORE, required: false, join-classpath: true}
-    Nexo: {load: BEFORE, required: false, join-classpath: true}
-    Oraxen: {load: BEFORE, required: false, join-classpath: true}
 permissions:
   aethershop.use:
     default: true

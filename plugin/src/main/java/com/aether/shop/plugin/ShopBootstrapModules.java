@@ -14,6 +14,7 @@ import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.EconomyReports;
 import com.aether.economy.pricing.PricingEngineSPI;
 import com.aether.gui.reactive.SlotSubscriptionBus;
+import com.aether.item.CustomContentReloadBridge;
 import com.aether.kernel.ModuleContext;
 import com.aether.kernel.ReloadPrepared;
 import com.aether.loop.ShardedEventLoop;
@@ -123,9 +124,15 @@ final class ShopBootstrapModules {
         ctx.onReload(() -> {
             ShopPluginConfig next = ShopPluginConfig.load(dataDir.resolve("config.yml"));
             return ReloadPrepared.of(
-                    () -> this.activeConfig = next,
                     () -> {
+                        this.activeConfig = next;
                         if (shopMessages != null) shopMessages.reload();
+                        if (worthOverlay != null) {
+                            worthOverlay.setEnabled(next.worthOverlayEnabled());
+                            worthOverlay.refreshTemplates(shopMessages);
+                        }
+                    },
+                    () -> {
                         if (dialogs != null) dialogs.reload();
                     }
             );
@@ -152,8 +159,9 @@ final class ShopBootstrapModules {
 
     void startMarket(ModuleContext ctx) throws Exception {
         Path dataDir = plugin.getDataFolder().toPath();
-        Action.Registry shopActions = ShopActionRegistry.create(
-                () -> this.marketService, () -> this.shopMenus);
+        com.aether.action.ActionRegistry shopActions = ShopActionRegistry.bind(
+                plugin, () -> this.marketService, () -> this.shopMenus);
+        ctx.onClose(() -> shopActions.unregisterAll(plugin));
         this.marketService = new MarketService(
                 dataDir, database, activeConfig,
                 this::resolveLedger, this::resolveProgression,
@@ -227,7 +235,7 @@ final class ShopBootstrapModules {
 
     void startPlayerShops(ModuleContext ctx) throws Exception {
         ProtectionService protection = ProtectionService.sharedOrLocal(plugin, plugin.getSLF4JLogger(), "aethershop.admin");
-        RegionQuotaService quotaService = new RegionQuotaService();
+        RegionQuotaService quotaService = RegionQuotaService.shared(plugin);
         this.ownerNotifier = ctx.track(new BatchedPlayerNotifier<>(
                 plugin,
                 PlayerShopService.OwnerSaleBatch::empty,
@@ -267,14 +275,14 @@ final class ShopBootstrapModules {
         this.playerShopService.setVisualListener(hologramManager);
         ctx.registerListener(pshopListener);
 
-        EcosystemBridges.registerSkyLifecycleListener(
+        ctx.track(EcosystemBridges.registerSkyLifecycleListener(
                 plugin,
                 islandId -> {
                     int n = playerShopService.liquidateIsland(islandId);
                     if (n > 0) plugin.getLogger().info("Liquidated " + n + " player shops for deleted/reset island " + islandId + " into Escrow.");
                 },
                 (islandId, newOwner) -> playerShopService.transferIslandOwner(islandId, newOwner)
-        );
+        ));
         ctx.onReload(() -> ReloadPrepared.of(() -> {
             if (playerShopService != null) playerShopService.setConfig(activeConfig);
         }, () -> {}));
@@ -286,7 +294,8 @@ final class ShopBootstrapModules {
         var discovery = new com.aether.shop.plugin.emc.LateRecipeDiscoveryCoordinator(plugin, marketService, dataDir);
         this.worthOverlay.recipeSent(discovery::recipesSent);
         discovery.request();
-        this.worthOverlay.register();
+        this.worthOverlay.register(plugin);
+        ctx.track(CustomContentReloadBridge.attach(plugin, _ -> discovery.request(true)));
 
         this.sellBasketService = ctx.track(new SellBasketService(
                 plugin, marketService, transactionPipeline, buyOrderService, escrowService, worthOverlay, shopMessages, this::resolveLedger
@@ -313,10 +322,6 @@ final class ShopBootstrapModules {
         )).register();
 
         ctx.onReload(() -> ReloadPrepared.of(() -> {
-            if (worthOverlay != null) {
-                worthOverlay.setEnabled(activeConfig.worthOverlayEnabled());
-                if (shopMessages != null) worthOverlay.refreshTemplates(shopMessages);
-            }
         }, () -> {
             if (shopMenus != null) shopMenus.reloadMenus();
         }));
@@ -338,9 +343,11 @@ final class ShopBootstrapModules {
             }
         }, 18_000L, 18_000L);
 
-        sched.runGlobalTimer(_ -> {
+        // 20-tick initial delay / 10-tick period (1s / 0.5s) on async scheduler; Netty flush coalescing
+        // happens per viewer inside advanceItemSpin via PacketDispatcher.runInFrame.
+        sched.runAsyncTimer(_ -> {
             if (hologramManager != null) hologramManager.advanceItemSpin(10);
-        }, 20L, 10L);
+        }, 1_000L, 500L, TimeUnit.MILLISECONDS);
 
         sched.runGlobalLater(() -> {
             if (!plugin.isEnabled()) return;

@@ -2,10 +2,14 @@ package com.aether.shop.plugin.ui;
 
 import com.aether.economy.MoneyMath128;
 import com.aether.config.paper.MessageBundle;
+import com.aether.hook.DeferredPluginHook;
+import com.aether.item.PacketCustomItemIdentifier;
 import com.aether.shop.plugin.market.MarketService;
 import com.aether.shop.plugin.market.MarketService.CachedWorthHint;
 import com.aether.shop.plugin.util.ShopMath;
 import com.aether.text.AetherText;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
@@ -14,12 +18,14 @@ import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.component.ComponentTypes;
 import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemLore;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.nbt.NBTCompound;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowItems;
 import net.kyori.adventure.text.Component;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -29,33 +35,90 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Pure Netty-thread client-side Worth Lore packet overlay active ONLY while a player has a Sell
- * Basket open. Supports BOTH vanilla items AND custom items (CraftEngine / ItemsAdder / Nexo /
- * Oraxen / AetherChests) directly from protocol {@code CUSTOM_DATA} / {@code ITEM_MODEL} NBT!
+ * Basket open. Supports BOTH vanilla items AND custom items (CraftEngine / AetherChests) directly
+ * from protocol {@code CUSTOM_DATA} / {@code ITEM_MODEL} NBT!
  *
  * <p>Hard performance contract: ZERO Bukkit API, ZERO {@code event.getPlayer()}, ZERO PAPI on Netty!
  */
 public final class WorthPacketOverlay extends PacketListenerAbstract implements AutoCloseable {
 
-    private static final String[] CUSTOM_NBT_KEYS = {
-            "craftengine:id", "nexo:id", "oraxen:id", "aetherchests:profile", "aetherchests:chest_profile"
-    };
-
     private record OverlayTemplates(String worthLine, String badgeBuyOrder, String badgeContract) {}
 
+    private record WorthLineKey(
+            Locale locale,
+            long unitSellMinor,
+            int amount,
+            int scale,
+            String currencySymbol,
+            byte badgeFlags,
+            long templateVersion
+    ) {}
+
+    private static final class TemplatesSnapshot {
+        final @Nullable MessageBundle messages;
+        final OverlayTemplates defaultTemplates;
+        final ConcurrentHashMap<Locale, OverlayTemplates> byLocale = new ConcurrentHashMap<>();
+        final long version;
+
+        TemplatesSnapshot(@Nullable MessageBundle messages, OverlayTemplates defaultTemplates, long version) {
+            this.messages = messages;
+            this.defaultTemplates = defaultTemplates != null ? defaultTemplates : EMPTY_TEMPLATES;
+            this.version = version;
+        }
+
+        OverlayTemplates templatesFor(@Nullable Locale locale) {
+            if (locale == null || Locale.ROOT.equals(locale)) {
+                return defaultTemplates;
+            }
+            OverlayTemplates cached = byLocale.get(locale);
+            if (cached != null) {
+                return cached;
+            }
+            OverlayTemplates loaded = messages != null ? loadTemplates(messages, locale) : defaultTemplates;
+            OverlayTemplates existing = byLocale.putIfAbsent(locale, loaded);
+            return existing != null ? existing : loaded;
+        }
+    }
+
     private static final OverlayTemplates EMPTY_TEMPLATES = new OverlayTemplates("", "", "");
+    private static final CachedWorthHint NO_MAT_HINT = new CachedWorthHint(0L, "", 0, false, false);
+
+    private static final class MatHintCache {
+        private final Map<String, CachedWorthHint> snapshot;
+        private final ConcurrentHashMap<ItemType, CachedWorthHint> byType = new ConcurrentHashMap<>();
+
+        MatHintCache(Map<String, CachedWorthHint> snapshot) {
+            this.snapshot = snapshot;
+        }
+
+        @Nullable CachedWorthHint lookup(ItemType type) {
+            CachedWorthHint cached = byType.get(type);
+            if (cached != null) {
+                return cached == NO_MAT_HINT ? null : cached;
+            }
+            var name = type.getName();
+            CachedWorthHint resolved = name != null ? snapshot.get(name.toString()) : null;
+            byType.put(type, resolved != null ? resolved : NO_MAT_HINT);
+            return resolved;
+        }
+    }
 
     private final MarketService market;
     private final ConcurrentHashMap<UUID, Locale> activeViewerLocales = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Locale, OverlayTemplates> templatesByLocale = new ConcurrentHashMap<>();
-    private volatile @Nullable MessageBundle messages;
+    private final AtomicLong templateVersion = new AtomicLong();
+    private final Cache<WorthLineKey, Component> lineCache = Caffeine.newBuilder()
+            .maximumSize(4_096)
+            .build();
+    private volatile TemplatesSnapshot templatesSnapshot = new TemplatesSnapshot(null, EMPTY_TEMPLATES, 0L);
     private volatile @Nullable PacketListenerCommon registeredHandle;
+    private volatile @Nullable AutoCloseable deferredHook;
     private volatile boolean enabled;
     private volatile java.util.function.Consumer<UUID> recipeSent = _ -> {};
-    public void recipeSent(java.util.function.Consumer<UUID> callback) { recipeSent = callback; }
-    private volatile OverlayTemplates defaultTemplates = EMPTY_TEMPLATES;
+    private volatile MatHintCache matHintCache = new MatHintCache(Map.of());
 
     public WorthPacketOverlay(MarketService market, @Nullable MessageBundle messages, boolean enabled) {
         super(PacketListenerPriority.NORMAL);
@@ -64,13 +127,19 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
         if (messages != null) refreshTemplates(messages);
     }
 
+    public void recipeSent(java.util.function.Consumer<UUID> callback) { recipeSent = callback; }
+
     public void refreshTemplates(MessageBundle messages) {
-        this.messages = messages;
-        this.defaultTemplates = loadTemplates(messages, null);
-        this.templatesByLocale.clear();
-        for (Locale loc : activeViewerLocales.values()) {
-            templatesByLocale.computeIfAbsent(loc, l -> loadTemplates(messages, l));
+        Objects.requireNonNull(messages, "messages");
+        long version = templateVersion.incrementAndGet();
+        TemplatesSnapshot next = new TemplatesSnapshot(messages, loadTemplates(messages, null), version);
+        for (Locale loc : java.util.Set.copyOf(activeViewerLocales.values())) {
+            if (loc != null && !Locale.ROOT.equals(loc)) {
+                next.byLocale.put(loc, loadTemplates(messages, loc));
+            }
         }
+        this.templatesSnapshot = next;
+        lineCache.invalidateAll();
     }
 
     private static OverlayTemplates loadTemplates(MessageBundle messages, @Nullable Locale locale) {
@@ -79,6 +148,11 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
                 messages.raw(locale, "overlay.badge-buyorder", ""),
                 messages.raw(locale, "overlay.badge-contract", "")
         );
+    }
+
+    public void register(Plugin plugin) {
+        if (deferredHook != null) return;
+        deferredHook = DeferredPluginHook.whenEnabled(plugin, "packetevents", this::register, this::unregisterListener);
     }
 
     public void register() {
@@ -92,24 +166,38 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
         }
     }
 
+    private void unregisterListener() {
+        PacketListenerCommon handle = registeredHandle;
+        registeredHandle = null;
+        if (handle != null) {
+            try {
+                var api = PacketEvents.getAPI();
+                if (api != null) api.getEventManager().unregisterListener(handle);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public void attachViewer(UUID playerUuid) { attachViewer(playerUuid, null); }
     public void attachViewer(UUID playerUuid, @Nullable Locale locale) {
         if (playerUuid == null) return;
-        MessageBundle msg = this.messages;
-        Locale eff = locale != null ? locale : (msg != null ? msg.defaultLocale() : Locale.ROOT);
-        if (msg != null && eff != Locale.ROOT) {
-            templatesByLocale.computeIfAbsent(eff, l -> loadTemplates(msg, l));
-        }
+        TemplatesSnapshot snapshot = this.templatesSnapshot;
+        Locale eff = locale != null ? locale : (snapshot.messages != null ? snapshot.messages.defaultLocale() : Locale.ROOT);
+        snapshot.templatesFor(eff);
         activeViewerLocales.put(playerUuid, eff);
     }
     public void detachViewer(UUID playerUuid) { if (playerUuid != null) activeViewerLocales.remove(playerUuid); }
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
-        if (event.getPacketType() == PacketType.Play.Server.DECLARE_RECIPES) {
+        PacketTypeCommon type = event.getPacketType();
+        if (type == PacketType.Play.Server.DECLARE_RECIPES) {
             var recipeUser = event.getUser();
             if (recipeUser != null) recipeSent.accept(recipeUser.getUUID());
+            return;
+        }
+        if (type != PacketType.Play.Server.SET_SLOT && type != PacketType.Play.Server.WINDOW_ITEMS) {
             return;
         }
         if (!enabled || activeViewerLocales.isEmpty()) return;
@@ -119,33 +207,32 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
         if (uuid == null) return;
         Locale viewerLocale = activeViewerLocales.get(uuid);
         if (viewerLocale == null) return;
-        OverlayTemplates tpl = templatesByLocale.getOrDefault(viewerLocale, defaultTemplates);
+        TemplatesSnapshot snapshot = this.templatesSnapshot;
+        OverlayTemplates tpl = snapshot.templatesFor(viewerLocale);
         if (tpl.worthLine().isEmpty()) return;
+        long templateVersion = snapshot.version;
 
         var worth = market.worthIndex();
         Map<String, CachedWorthHint> matSnap = worth.materials();
         Map<String, CachedWorthHint> customSnap = worth.custom();
         if (matSnap.isEmpty() && customSnap.isEmpty()) return;
+        MatHintCache matCache = matHintCache(matSnap);
 
-        PacketTypeCommon type = event.getPacketType();
         if (type == PacketType.Play.Server.SET_SLOT) {
             WrapperPlayServerSetSlot packet = new WrapperPlayServerSetSlot(event);
             int slot = packet.getSlot();
-            if (slot >= 45 && slot < 54) return;
-            ItemStack decorated = decorateIfSellable(packet.getItem(), matSnap, customSnap, tpl);
-            if (decorated != null) {
-                packet.setItem(decorated);
+            if (packet.getWindowId() > 0 && slot >= 45 && slot < 54) return;
+            if (decorateIfSellable(packet.getItem(), customSnap, matCache, tpl, viewerLocale, templateVersion)) {
                 event.markForReEncode(true);
             }
-        } else if (type == PacketType.Play.Server.WINDOW_ITEMS) {
+        } else {
             WrapperPlayServerWindowItems packet = new WrapperPlayServerWindowItems(event);
+            boolean containerWindow = packet.getWindowId() > 0;
             List<ItemStack> items = packet.getItems();
             boolean changed = false;
             for (int i = 0; i < items.size(); i++) {
-                if (i >= 45 && i < 54) continue;
-                ItemStack decorated = decorateIfSellable(items.get(i), matSnap, customSnap, tpl);
-                if (decorated != null) {
-                    items.set(i, decorated);
+                if (containerWindow && i >= 45 && i < 54) continue;
+                if (decorateIfSellable(items.get(i), customSnap, matCache, tpl, viewerLocale, templateVersion)) {
                     changed = true;
                 }
             }
@@ -153,84 +240,83 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
         }
     }
 
-    private @Nullable ItemStack decorateIfSellable(
+    private MatHintCache matHintCache(Map<String, CachedWorthHint> matSnap) {
+        MatHintCache cache = this.matHintCache;
+        if (cache.snapshot == matSnap) return cache;
+        MatHintCache next = new MatHintCache(matSnap);
+        this.matHintCache = next;
+        return next;
+    }
+
+    private boolean decorateIfSellable(
             @Nullable ItemStack item,
-            Map<String, CachedWorthHint> matSnap,
             Map<String, CachedWorthHint> customSnap,
-            OverlayTemplates tpl
+            MatHintCache matCache,
+            OverlayTemplates tpl,
+            Locale viewerLocale,
+            long templateVersion
     ) {
-        if (item == null || item.isEmpty() || item.getAmount() <= 0) return null;
-        CachedWorthHint hint = resolveHintPureNetty(item, matSnap, customSnap);
-        if (hint == null || hint.unitSellMinor() <= 0L) return null;
+        if (item == null || item.isEmpty() || item.getAmount() <= 0) return false;
+        CachedWorthHint hint = resolveHintPureNetty(item, customSnap, matCache);
+        if (hint == null || hint.unitSellMinor() <= 0L) return false;
 
-        long stackTotal = ShopMath.multiplyClamped(hint.unitSellMinor(), item.getAmount());
-        String unitStr = hint.currencySymbol() + MoneyMath128.formatMinor(hint.unitSellMinor(), hint.scale());
-        String totalStr = hint.currencySymbol() + MoneyMath128.formatMinor(stackTotal, hint.scale());
+        int amount = item.getAmount();
+        byte badgeFlags = (byte) ((hint.buyOrderPreferred() ? 1 : 0) | (hint.hotContract() ? 2 : 0));
+        WorthLineKey key = new WorthLineKey(
+                viewerLocale, hint.unitSellMinor(), amount, hint.scale(), hint.currencySymbol(), badgeFlags, templateVersion
+        );
+        Component line = lineCache.get(key, k -> {
+            long stackTotal = ShopMath.multiplyClamped(k.unitSellMinor(), k.amount());
+            String unitStr = k.currencySymbol() + MoneyMath128.formatMinor(k.unitSellMinor(), k.scale());
+            String totalStr = k.currencySymbol() + MoneyMath128.formatMinor(stackTotal, k.scale());
 
-        StringBuilder badge = new StringBuilder();
-        if (hint.buyOrderPreferred()) badge.append(tpl.badgeBuyOrder());
-        if (hint.hotContract()) badge.append(tpl.badgeContract());
+            StringBuilder badge = new StringBuilder();
+            if ((k.badgeFlags() & 1) != 0) badge.append(tpl.badgeBuyOrder());
+            if ((k.badgeFlags() & 2) != 0) badge.append(tpl.badgeContract());
 
-        String raw = tpl.worthLine()
-                .replace("{unit}", unitStr)
-                .replace("{stack}", totalStr)
-                .replace("{badges}", badge.toString());
-        Component line = AetherText.render(raw);
+            String raw = tpl.worthLine()
+                    .replace("{unit}", unitStr)
+                    .replace("{stack}", totalStr)
+                    .replace("{badges}", badge.toString());
+            return AetherText.render(k.locale(), raw);
+        });
+        if (line == null) return false;
 
-        ItemStack copy = item.copy();
+        // WINDOW_ITEMS / SET_SLOT stacks are freshly decoded per event, so decorate in place.
         List<Component> lines = new ArrayList<>();
-        var existingOpt = copy.getComponent(ComponentTypes.LORE);
+        var existingOpt = item.getComponent(ComponentTypes.LORE);
         if (existingOpt != null && existingOpt.isPresent()) {
             lines.addAll(existingOpt.get().getLines());
         }
         lines.add(line);
-        copy.setComponent(ComponentTypes.LORE, new ItemLore(lines));
-        return copy;
+        item.setComponent(ComponentTypes.LORE, new ItemLore(lines));
+        return true;
     }
 
     /** Pure protocol-level custom item & vanilla item lookup (100% Netty-safe, zero Bukkit access). */
     private static @Nullable CachedWorthHint resolveHintPureNetty(
             ItemStack item,
-            Map<String, CachedWorthHint> matSnap,
-            Map<String, CachedWorthHint> customSnap
+            Map<String, CachedWorthHint> customSnap,
+            MatHintCache matCache
     ) {
         if (!customSnap.isEmpty()) {
-            // 0. Fast protocol-level custom item check via shared aether-item PacketCustomItemIdentifier
-            String sharedCustomId = com.aether.item.PacketCustomItemIdentifier.identify(item);
-            if (sharedCustomId != null) {
-                String lowerShared = sharedCustomId.toLowerCase(Locale.ROOT);
-                CachedWorthHint h = customSnap.get(lowerShared);
-                if (h != null) return h;
-                int colon = lowerShared.indexOf(':');
-                if (colon > 0 && colon + 1 < lowerShared.length()) {
-                    h = customSnap.get(lowerShared.substring(colon + 1));
-                    if (h != null) return h;
-                }
-            }
-            // 1. Inspect protocol CUSTOM_DATA (AetherChests / extra custom keys)
             var cdOpt = item.getComponent(ComponentTypes.CUSTOM_DATA);
             if (cdOpt != null && cdOpt.isPresent()) {
                 NBTCompound nbt = cdOpt.get();
-                CachedWorthHint found = matchCompound(nbt, customSnap);
-                if (found != null) return found;
-                NBTCompound pbv = nbt.getCompoundTagOrNull("PublicBukkitValues");
-                if (pbv != null) {
-                    found = matchCompound(pbv, customSnap);
-                    if (found != null) return found;
-                }
-                NBTCompound ia = nbt.getCompoundTagOrNull("itemsadder");
-                if (ia != null) {
-                    String ns = ia.getStringTagValueOrNull("namespace");
-                    String id = ia.getStringTagValueOrNull("id");
-                    if (ns != null && id != null) {
-                        CachedWorthHint h = customSnap.get((ns + ":" + id).toLowerCase(Locale.ROOT));
-                        if (h != null) return h;
-                        h = customSnap.get(("itemsadder:" + ns + ":" + id).toLowerCase(Locale.ROOT));
+                PacketCustomItemIdentifier.IdentifiedCustomItem identified =
+                        PacketCustomItemIdentifier.identifyCompound(nbt);
+                if (identified != null) {
+                    String canonical = identified.canonicalKey();
+                    CachedWorthHint h = customSnap.get(canonical);
+                    if (h != null) return h;
+                    int colon = canonical.indexOf(':');
+                    if (colon > 0 && colon + 1 < canonical.length()) {
+                        h = customSnap.get(canonical.substring(colon + 1));
                         if (h != null) return h;
                     }
                 }
             }
-            // 2. Inspect MC 26.3 ITEM_MODEL fallback
+            // MC 26.3 ITEM_MODEL fallback
             var modelOpt = item.getComponent(ComponentTypes.ITEM_MODEL);
             if (modelOpt != null && modelOpt.isPresent()) {
                 CachedWorthHint h = customSnap.get(modelOpt.get().toString().toLowerCase(Locale.ROOT));
@@ -238,38 +324,23 @@ public final class WorthPacketOverlay extends PacketListenerAbstract implements 
             }
         }
         var itemType = item.getType();
-        if (itemType == null || itemType.getName() == null) return null;
-        return matSnap.get(itemType.getName().toString());
-    }
-
-    private static @Nullable CachedWorthHint matchCompound(NBTCompound compound, Map<String, CachedWorthHint> customSnap) {
-        String chest = compound.getStringTagValueOrNull("aetherchests:chest_id");
-        if (chest != null) {
-            CachedWorthHint hint = customSnap.get("aetherchests:" + chest.toLowerCase(Locale.ROOT));
-            if (hint != null) return hint;
-        }
-        for (String key : CUSTOM_NBT_KEYS) {
-            String val = compound.getStringTagValueOrNull(key);
-            if (val != null && !val.isBlank()) {
-                String lower = val.trim().toLowerCase(Locale.ROOT);
-                CachedWorthHint h = customSnap.get(lower);
-                if (h != null) return h;
-            }
-        }
-        return null;
+        if (itemType == null) return null;
+        return matCache.lookup(itemType);
     }
 
     @Override
     public void close() {
         activeViewerLocales.clear();
-        templatesByLocale.clear();
-        PacketListenerCommon handle = registeredHandle;
-        registeredHandle = null;
-        if (handle != null) {
+        templatesSnapshot = new TemplatesSnapshot(null, EMPTY_TEMPLATES, templateVersion.incrementAndGet());
+        lineCache.invalidateAll();
+        AutoCloseable hook = deferredHook;
+        deferredHook = null;
+        if (hook != null) {
             try {
-                PacketEvents.getAPI().getEventManager().unregisterListener(handle);
-            } catch (Throwable ignored) {
+                hook.close();
+            } catch (Exception ignored) {
             }
         }
+        unregisterListener();
     }
 }

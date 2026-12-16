@@ -127,8 +127,9 @@ public final class SellBasketService implements Listener, AutoCloseable {
                     }
                 }
         );
-        // Trigger client slot refresh so WorthPacketOverlay annotates player's inventory immediately
-        player.updateInventory();
+        // staging.open() already calls player.openInventory(inv), which sends the full WINDOW_ITEMS
+        // packet (container + player inventory slots) after the overlay viewer is attached. Calling
+        // player.updateInventory() here would trigger a duplicate full window refresh.
     }
 
     private boolean isSellableItem(ItemStack stack) {

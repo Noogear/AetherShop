@@ -4,6 +4,7 @@ import com.aether.chests.api.AetherChestsAPI;
 import com.aether.chests.api.chest.AetherChest;
 import com.aether.chests.api.chest.RegularChest;
 import com.aether.chests.api.chest.StorageChest;
+import com.aether.hook.DeferredPluginHook;
 import com.aether.item.CustomItemRegistry;
 import com.aether.sky.api.AetherSkyAPI;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
@@ -17,6 +18,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -24,6 +26,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -40,8 +43,8 @@ public final class EcosystemBridges {
     }
 
     /**
-     * Resolves an item via AetherLib's unified {@link CustomItemRegistry} (CraftEngine, ItemsAdder,
-     * Nexo, Oraxen, AetherChests, AetherMinions, etc.) with vanilla {@link Material} fallback.
+     * Resolves an item via AetherLib's unified {@link CustomItemRegistry} (CraftEngine,
+     * AetherChests, AetherMinions, etc.) with vanilla {@link Material} fallback.
      */
     public static @Nullable ItemStack createProviderItem(
             @Nullable String provider,
@@ -97,14 +100,36 @@ public final class EcosystemBridges {
         player.teleportAsync(target);
     }
 
-    /** Registers AetherSky island lifecycle listeners (delete, reset, transfer) when AetherSky is enabled. */
-    public static void registerSkyLifecycleListener(
+    /** Registers AetherSky island lifecycle listeners (delete, reset, transfer) with deferred hook support. */
+    public static AutoCloseable registerSkyLifecycleListener(
             Plugin plugin,
             Consumer<UUID> onIslandLiquidate,
             BiConsumer<UUID, UUID> onIslandTransferOwner
     ) {
-        if (!isEnabled("AetherSky")) return;
-        SkyHook.register(plugin, onIslandLiquidate, onIslandTransferOwner);
+        AtomicReference<@Nullable Listener> registered = new AtomicReference<>();
+        AutoCloseable hook = DeferredPluginHook.whenEnabled(plugin, "AetherSky", () -> {
+            if (registered.get() == null) {
+                Listener listener = SkyHook.register(plugin, onIslandLiquidate, onIslandTransferOwner);
+                if (!registered.compareAndSet(null, listener)) {
+                    HandlerList.unregisterAll(listener);
+                }
+            }
+        }, () -> {
+            Listener prev = registered.getAndSet(null);
+            if (prev != null) {
+                HandlerList.unregisterAll(prev);
+            }
+        });
+        return () -> {
+            try {
+                hook.close();
+            } finally {
+                Listener prev = registered.getAndSet(null);
+                if (prev != null) {
+                    HandlerList.unregisterAll(prev);
+                }
+            }
+        };
     }
 
     // ==================== Isolated Inner Hook Classes (lazy classloading) ====================
@@ -112,14 +137,8 @@ public final class EcosystemBridges {
     private static final class ChestsHook {
         static @Nullable AetherChest getBackingChest(Location loc) {
             try {
-                AetherChest raw = AetherChestsAPI.getChest(loc);
-                if (raw == null || raw.isRemoved()) return null;
-                AetherChest backing = raw.resolveBackingChest();
-                if (backing == null || backing.isRemoved()) return null;
-                if (backing instanceof StorageChest || backing instanceof RegularChest) {
-                    return backing;
-                }
-                return null;
+                AetherChest backing = AetherChestsAPI.resolveValidBackingChest(loc);
+                return (backing instanceof StorageChest || backing instanceof RegularChest) ? backing : null;
             } catch (Throwable ignored) {
                 return null;
             }
@@ -161,8 +180,8 @@ public final class EcosystemBridges {
             }
         }
 
-        static void register(Plugin plugin, Consumer<UUID> onLiquidate, BiConsumer<UUID, UUID> onTransfer) {
-            Bukkit.getPluginManager().registerEvents(new Listener() {
+        static Listener register(Plugin plugin, Consumer<UUID> onLiquidate, BiConsumer<UUID, UUID> onTransfer) {
+            Listener listener = new Listener() {
                 @EventHandler(priority = EventPriority.MONITOR)
                 public void onDelete(IslandPostDeleteEvent event) {
                     onLiquidate.accept(event.island().id());
@@ -177,7 +196,9 @@ public final class EcosystemBridges {
                 public void onTransfer(IslandTransferOwnerEvent event) {
                     onTransfer.accept(event.island().id(), event.newOwner());
                 }
-            }, plugin);
+            };
+            Bukkit.getPluginManager().registerEvents(listener, plugin);
+            return listener;
         }
     }
 }

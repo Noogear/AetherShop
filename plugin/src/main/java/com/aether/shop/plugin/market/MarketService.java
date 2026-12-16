@@ -1,6 +1,6 @@
 package com.aether.shop.plugin.market;
 
-import com.aether.action.Action;
+import com.aether.action.ActionRegistry;
 import com.aether.database.WriteBehindBatcher;
 import com.aether.economy.MoneyMath128;
 import com.aether.economy.ledger.EconomyLedgerService;
@@ -86,7 +86,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI, Aut
     private final Supplier<EconomyLedgerService> ledgerSupplier;
     private final Supplier<OneBlockProgressionProvider> progressionSupplier;
     private final @Nullable SlotSubscriptionBus subscriptionBus;
-    private final Action.Registry actionRegistry;
+    private final ActionRegistry actionRegistry;
     private final @Nullable Logger logger;
 
     private volatile ShopPluginConfig config;
@@ -124,7 +124,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI, Aut
             @Nullable SlotSubscriptionBus subscriptionBus,
             @Nullable Logger logger
     ) throws SQLException {
-        this(dataDir, db, config, ledgerSupplier, progressionSupplier, subscriptionBus, Action.Registry.core(), logger);
+        this(dataDir, db, config, ledgerSupplier, progressionSupplier, subscriptionBus, ActionRegistry.createDefault(), logger);
     }
 
     public MarketService(
@@ -134,7 +134,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI, Aut
             Supplier<EconomyLedgerService> ledgerSupplier,
             Supplier<OneBlockProgressionProvider> progressionSupplier,
             @Nullable SlotSubscriptionBus subscriptionBus,
-            @Nullable Action.Registry actionRegistry,
+            @Nullable ActionRegistry actionRegistry,
             @Nullable Logger logger
     ) throws SQLException {
         this.dataDir = Objects.requireNonNull(dataDir, "dataDir");
@@ -143,7 +143,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI, Aut
         this.ledgerSupplier = Objects.requireNonNull(ledgerSupplier, "ledgerSupplier");
         this.progressionSupplier = Objects.requireNonNull(progressionSupplier, "progressionSupplier");
         this.subscriptionBus = subscriptionBus;
-        this.actionRegistry = actionRegistry != null ? actionRegistry : Action.Registry.core();
+        this.actionRegistry = actionRegistry != null ? actionRegistry : ActionRegistry.createDefault();
         this.logger = logger;
 
         this.worthBuilder = new WorthSnapshotBuilder(this, logger);
@@ -159,7 +159,7 @@ public final class MarketService implements PricingEngineSPI, AetherShopAPI, Aut
 
     // ==================== Accessors & Lifecycle ====================
 
-    public Action.Registry actionRegistry() { return actionRegistry; }
+    public ActionRegistry actionRegistry() { return actionRegistry; }
     public EmcCatalog emc() { return emc; }
     public void recipeRescan(Runnable action) { recipeRescan = action; }
     public void rescanRecipes() { recipeRescan.run(); }

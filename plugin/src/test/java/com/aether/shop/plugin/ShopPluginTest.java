@@ -438,23 +438,23 @@ class ShopPluginTest {
                     conditions:
                       buy: ["oneblock_phase_order >= 1"]
                     on-buy:
-                      - "test-capture: give {shop_id}:{product_id} qty={amount} price={price_raw} cur={currency}"
+                      - "test_capture: give {shop_id}:{product_id} qty={amount} price={price_raw} cur={currency}"
                       - condition: "{amount} >= 3"
                         actions:
-                          - "test-capture: bulk_bonus"
+                          - "test_capture: bulk_bonus"
                           - condition: "chance:100%"
                             actions:
-                              - "test-capture: lucky_hit"
+                              - "test_capture: lucky_hit"
                             deny:
-                              - "test-capture: impossible"
+                              - "test_capture: impossible"
                         deny:
-                          - "test-capture: single_buy"
+                          - "test_capture: single_buy"
                           - "return"
                       - condition: "chance:0%"
                         actions:
-                          - "test-capture: never_runs"
+                          - "test_capture: never_runs"
                         deny:
-                          - "test-capture: after_branch"
+                          - "test_capture: after_branch"
 
                   free_daily_kit:
                     slot: 21
@@ -462,12 +462,8 @@ class ShopPluginTest {
                     give-item: false
                     can-buy: true
                     on-buy:
-                      - "test-capture: free_claim"
+                      - "test_capture: free_claim"
                 """, StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.APPEND);
-
-        // Verify core registry is immutable and domain registries stay isolated
-        assertThrows(UnsupportedOperationException.class,
-                () -> com.aether.action.Action.Registry.core().registerPrefix("leak", (c, p) -> {}));
 
         List<String> captured = new java.util.ArrayList<>();
         var cfg = ShopPluginConfig.load(dir.resolve("config.yml"));
@@ -476,15 +472,17 @@ class ShopPluginTest {
         var messages = MessageBundle.inMemory(Map.of("shop.buy-success", "<green>OK"), java.util.Locale.SIMPLIFIED_CHINESE, null);
         try (ShopDatabase db = new ShopDatabase(dir)) {
             MarketService[] marketRef = new MarketService[1];
-            com.aether.action.Action.Registry shopActions = com.aether.shop.plugin.tx.ShopActionRegistry.create(
+            com.aether.action.ActionRegistry shopActions = com.aether.shop.plugin.tx.ShopActionRegistry.create(
                     () -> marketRef[0], () -> null);
-            shopActions.registerPrefix("test-capture", (ctx, payload) -> captured.add(payload));
-            // Sibling registry must NOT see AetherShop's domain prefixes!
-            com.aether.action.Action.Registry siblingActions = com.aether.action.Action.Registry.core().child();
-            assertSame(com.aether.action.Action.NOOP, siblingActions.compile("open-shop: demo_minerals"));
-            assertSame(com.aether.action.Action.NOOP, siblingActions.compile("shop-var: set k 1"));
-            assertSame(com.aether.action.Action.NOOP, siblingActions.compile("test-capture: leaked"));
-            assertNotSame(com.aether.action.Action.NOOP, shopActions.compile("open-shop: demo_minerals"));
+            shopActions.register(com.aether.action.ActionType.simple(
+                    com.aether.action.ActionKeys.of("test", "test_capture"),
+                    com.aether.action.meta.ActionRole.CUSTOM,
+                    (ctx, payload) -> captured.add(payload)));
+            com.aether.action.ActionRegistry siblingActions = com.aether.action.ActionRegistry.createDefault();
+            assertSame(com.aether.action.Action.NOOP, siblingActions.compile("open_shop: demo_minerals"));
+            assertSame(com.aether.action.Action.NOOP, siblingActions.compile("shop_var: set k 1"));
+            assertSame(com.aether.action.Action.NOOP, siblingActions.compile("test_capture: leaked"));
+            assertNotSame(com.aether.action.Action.NOOP, shopActions.compile("open_shop: demo_minerals"));
 
             var market = new MarketService(dir, db, cfg, () -> ledger, () -> progression, null, shopActions, null);
             marketRef[0] = market;

@@ -4,6 +4,7 @@ import com.aether.action.ActionResult;
 import com.aether.config.paper.MessageBundle;
 import com.aether.dialog.DeclarativeDialogHost;
 import com.aether.dialog.DialogActionContext;
+import com.aether.dialog.DialogModule;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -25,7 +26,7 @@ public final class ShopDialogHost implements AutoCloseable {
     public ShopDialogHost(Plugin plugin, MessageBundle messages) {
         this.plugin = plugin;
         this.messages = messages;
-        host = new DeclarativeDialogHost(plugin, plugin.getDataFolder().toPath().resolve("dialogs/shop"), messages);
+        host = DialogModule.host(plugin, plugin.getDataFolder().toPath().resolve("dialogs/shop"), messages);
         IDS.forEach(host.registry()::requireDialog);
         host.registry().registerActionHandle("shop:submit", context -> {
             var callback = context.value("submit");

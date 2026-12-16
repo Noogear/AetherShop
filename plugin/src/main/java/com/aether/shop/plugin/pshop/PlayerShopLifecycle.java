@@ -26,7 +26,6 @@ import org.jetbrains.annotations.Nullable;
 import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.List;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -157,13 +156,13 @@ final class PlayerShopLifecycle {
             return PlayerShopService.OpResult.fail("NOT_A_CONTAINER");
         }
 
-        UUID islandId = EcosystemBridges.resolveIslandIdAt(containerBlock.getLocation());
-        int maxSlots = service.config().playerShopDefaultQuota();
-        if (quotaService != null) {
-            RegionIdentity region = quotaService.resolveRegion(containerBlock.getLocation());
-            OptionalInt resolved = quotaService.resolveQuota(region, "shop_slots");
-            if (resolved.isPresent()) maxSlots = resolved.getAsInt();
-        }
+        Location containerLoc = containerBlock.getLocation();
+        RegionIdentity region = quotaService != null ? quotaService.resolveRegion(containerLoc) : null;
+        UUID islandId = resolveIslandId(region, containerLoc);
+        int maxSlots = quotaService != null
+                ? quotaService.resolveEffectiveCap(region, "shop_slots",
+                        service.config().playerShopDefaultQuota(), RegionQuotaService.CapMergeMode.OVERRIDE)
+                : service.config().playerShopDefaultQuota();
         if (!creator.hasPermission("aethershop.admin")) {
             int currentCount = islandId != null
                     ? index.islandShopCount(islandId)
@@ -353,6 +352,16 @@ final class PlayerShopLifecycle {
             PlayerShopService.ShopVisualListener listener = service.visualListener();
             if (listener != null) listener.onShopUpdated(updated);
         }
+    }
+
+    private @Nullable UUID resolveIslandId(@Nullable RegionIdentity region, Location containerLoc) {
+        if (region != null && "AetherSky".equals(region.provider())) {
+            try {
+                return UUID.fromString(region.id());
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return quotaService == null ? EcosystemBridges.resolveIslandIdAt(containerLoc) : null;
     }
 
     private static @Nullable Block otherDoubleChestBlock(Block block) {
