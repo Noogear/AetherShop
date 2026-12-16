@@ -73,11 +73,6 @@ jobs:
           repository: Noogear/AetherLib
           path: .ci-aetherlib
 
-      - name: Publish AetherLib to mavenLocal
-        shell: bash
-        run: |
-          (cd .ci-aetherlib && chmod +x gradlew && ./gradlew publishToMavenLocal --no-daemon --stacktrace)
-
       - name: Checkout AetherChests
         uses: actions/checkout@v7
         with:
@@ -106,7 +101,7 @@ jobs:
           ./gradlew clean check :plugin:jar \
             -Pversion="${{ steps.meta.outputs.version }}" \
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
-            --no-daemon --stacktrace
+            --parallel --build-cache --no-daemon --stacktrace
 
       - name: Prepare release assets
         shell: bash
