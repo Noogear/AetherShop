@@ -12,10 +12,37 @@ import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
+import java.util.List;
+import com.aether.action.ActionResult;
+import com.aether.action.meta.RefKinds;
 import java.util.function.Supplier;
 
 public final class ShopActionRegistry {
     private ShopActionRegistry() {}
+
+    record Change(boolean add, String key, double value, String reset) {
+        static @Nullable Change parse(String payload) {
+            if (payload == null) return null;
+            String[] parts = payload.trim().split("\\s+", 4);
+            if (parts.length < 3) return null;
+            String op = parts[0].toLowerCase(Locale.ROOT);
+            if (!op.equals("set") && !op.equals("add")) return null;
+            try {
+                double value = Double.parseDouble(parts[2]);
+                return Double.isFinite(value)
+                        ? new Change(op.equals("add"), parts[1], value, parts.length == 4 ? parts[3] : "") : null;
+            } catch (NumberFormatException invalid) {
+                return null;
+            }
+        }
+
+        void apply(MarketService market, String owner) {
+            long now = System.currentTimeMillis();
+            long until = reset.isEmpty() ? 0L : market.resolveResetAtMs(reset, "", now);
+            double next = add ? market.getCustomVar(owner, key, now) + value : value;
+            if (Double.isFinite(next)) market.setCustomVar(owner, key, next, until);
+        }
+    }
 
     public static ActionRegistry create(
             Supplier<@Nullable MarketService> marketSupplier,
@@ -31,37 +58,22 @@ public final class ShopActionRegistry {
     ) {
         ActionRegistry registry = ActionRegistry.sharedOrLocal(owner);
         String ns = owner != null ? ActionKeys.normalizeNamespace(owner.getName()) : "aethershop";
-        registry.registerIdempotent(ActionType.simple(
+        registry.registerIdempotent(ActionType.state(
                 ActionKeys.of(ns, "shop_var"),
-                ActionRole.STATE,
-                (ctx, payload) -> {
-                    Player p = ctx.player();
-                    MarketService market = marketSupplier.get();
-                    if (p == null || market == null || payload == null || payload.isBlank()) return;
-                    String[] parts = payload.trim().split("\\s+");
-                    if (parts.length < 3) return;
-                    String op = parts[0].toLowerCase(Locale.ROOT);
-                    String varId = parts[1].trim();
-                    double num;
-                    try {
-                        num = Double.parseDouble(parts[2].trim());
-                        if (!Double.isFinite(num)) return;
-                    } catch (NumberFormatException ex) {
-                        return;
-                    }
-                    String resetSpec = parts.length >= 4 ? parts[3].trim() : null;
-                    long nowMs = System.currentTimeMillis();
-                    long resetAt = (resetSpec != null && !resetSpec.isBlank())
-                            ? market.resolveResetAtMs(resetSpec, "", nowMs) : 0L;
-                    String ownerKey = p.getUniqueId().toString();
-                    if ("set".equals(op)) {
-                        market.setCustomVar(ownerKey, varId, num, resetAt);
-                    } else if ("add".equals(op) || "inc".equals(op)) {
-                        double prev = market.getCustomVar(ownerKey, varId, nowMs);
-                        market.setCustomVar(ownerKey, varId, prev + num, resetAt);
-                    }
+                payload -> {
+                    boolean dynamic = payload.contains("{") || payload.contains("%");
+                    Change fixed = dynamic ? null : Change.parse(payload);
+                    return ctx -> {
+                        Player player = ctx.player();
+                        MarketService market = marketSupplier.get();
+                        if (player != null && market != null) {
+                            Change change = dynamic ? Change.parse(ctx.expand(payload)) : fixed;
+                            if (change != null) change.apply(market, player.getUniqueId().toString());
+                        }
+                        return ActionResult.CONTINUE;
+                    };
                 },
-                ParamSpec.string("op", true),
+                ParamSpec.select("op", true, List.of("set", "add"), "add"),
                 ParamSpec.string("var", true),
                 ParamSpec.decimal("value", true, 1.0, null, null),
                 ParamSpec.string("reset", false)
@@ -83,7 +95,7 @@ public final class ShopActionRegistry {
                         menus.openServerShop(p, shopId);
                     }
                 },
-                ParamSpec.string("shop", true)
+                ParamSpec.ref("shop", true, RefKinds.SHOP_ID)
         ));
         return registry;
     }
