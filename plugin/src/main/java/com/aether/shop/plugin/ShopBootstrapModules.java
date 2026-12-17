@@ -15,7 +15,8 @@ import com.aether.economy.ledger.EconomyReports;
 import com.aether.economy.pricing.PricingEngineSPI;
 import com.aether.gui.reactive.SlotSubscriptionBus;
 import com.aether.item.CustomContentReloadBridge;
-import com.aether.kernel.ModuleContext;
+import com.aether.kernel.ComponentContext;
+import com.aether.kernel.ComponentLifecycle;
 import com.aether.kernel.ReloadPrepared;
 import com.aether.loop.ShardedEventLoop;
 import com.aether.protection.ProtectionService;
@@ -61,7 +62,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * Kernel module implementations for {@link AetherShopPlugin}, keeping the plugin entrypoint thin (&lt;60 lines).
  */
-final class ShopBootstrapModules {
+final class ShopBootstrapModules implements ComponentLifecycle.Loadable,
+        ComponentLifecycle.Enableable, ComponentLifecycle.PostEnableable {
 
     private static final List<String> DEFAULT_RESOURCES = List.of(
             "config.yml", "settings/emc_overrides.yml", "menus/emc_catalog.yml",
@@ -109,7 +111,26 @@ final class ShopBootstrapModules {
                 .build();
     }
 
-    void startConfiguration(ModuleContext ctx) {
+    @Override
+    public void load(ComponentContext ctx) throws Exception {
+        startConfiguration(ctx);
+        startStorage(ctx);
+        startMarket(ctx);
+    }
+
+    @Override
+    public void enable(ComponentContext ctx) throws Exception {
+        startCommerce(ctx);
+        startPlayerShops(ctx);
+        startInterface(ctx);
+    }
+
+    @Override
+    public void postEnable(ComponentContext ctx) {
+        startTasks(ctx);
+    }
+
+    void startConfiguration(ComponentContext ctx) {
         saveDefaultResourcesIfMissing();
         Path dataDir = plugin.getDataFolder().toPath();
         this.activeConfig = ShopPluginConfig.load(dataDir.resolve("config.yml"));
@@ -139,12 +160,13 @@ final class ShopBootstrapModules {
         });
     }
 
-    void startStorage(ModuleContext ctx) throws Exception {
+    void startStorage(ComponentContext ctx) throws Exception {
         Path dataDir = plugin.getDataFolder().toPath();
         this.database = ctx.track(new ShopDatabase(dataDir));
         this.escrowService = new EscrowService(database);
         this.defaultProgression = new RuleBasedProgressionProvider(activeConfig.progressionPhases());
-        ctx.registerService(OneBlockProgressionProvider.class, defaultProgression, ServicePriority.Low);
+        ctx.register(OneBlockProgressionProvider.class, defaultProgression, ServicePriority.Low);
+        ctx.exportToBukkit(OneBlockProgressionProvider.class, defaultProgression, ServicePriority.Low);
         this.subscriptionBus = new SlotSubscriptionBus(plugin, 3L);
         ctx.onClose(() -> {
             subscriptionBus.clear();
@@ -157,7 +179,7 @@ final class ShopBootstrapModules {
         }, () -> {}));
     }
 
-    void startMarket(ModuleContext ctx) throws Exception {
+    void startMarket(ComponentContext ctx) throws Exception {
         Path dataDir = plugin.getDataFolder().toPath();
         com.aether.action.ActionRegistry shopActions = ShopActionRegistry.bind(
                 plugin, () -> this.marketService, () -> this.shopMenus);
@@ -172,8 +194,10 @@ final class ShopBootstrapModules {
             marketService.shutdownWorthDebouncer();
             marketService = null;
         });
-        ctx.registerService(PricingEngineSPI.class, marketService, ServicePriority.High);
-        ctx.registerService(AetherShopAPI.class, marketService, ServicePriority.Normal);
+        ctx.register(PricingEngineSPI.class, marketService, ServicePriority.High);
+        ctx.exportToBukkit(PricingEngineSPI.class, marketService, ServicePriority.High);
+        ctx.register(AetherShopAPI.class, marketService, ServicePriority.Normal);
+        ctx.exportToBukkit(AetherShopAPI.class, marketService, ServicePriority.Normal);
         this.transactionPipeline = ctx.track(new TransactionPipeline(plugin, marketService, escrowService, shopMessages, this::resolveLedger));
         ctx.onClose(() -> transactionPipeline = null);
         ctx.onReload(() -> ReloadPrepared.of(() -> {
@@ -184,7 +208,7 @@ final class ShopBootstrapModules {
         }, () -> {}));
     }
 
-    void startCommerce(ModuleContext ctx) throws Exception {
+    void startCommerce(ComponentContext ctx) throws Exception {
         this.expiryLoop = new ShardedEventLoop(0, 1, "AetherShop-Expiry", null,
                 ex -> plugin.getLogger().warning("Expiry task error: " + ex.getMessage()));
         this.expiryLoop.start();
@@ -233,7 +257,7 @@ final class ShopBootstrapModules {
         }, () -> {}));
     }
 
-    void startPlayerShops(ModuleContext ctx) throws Exception {
+    void startPlayerShops(ComponentContext ctx) throws Exception {
         ProtectionService protection = ProtectionService.sharedOrLocal(plugin, plugin.getSLF4JLogger(), "aethershop.admin");
         RegionQuotaService quotaService = RegionQuotaService.shared(plugin);
         this.ownerNotifier = ctx.track(new BatchedPlayerNotifier<>(
@@ -288,7 +312,7 @@ final class ShopBootstrapModules {
         }, () -> {}));
     }
 
-    void startInterface(ModuleContext ctx) {
+    void startInterface(ComponentContext ctx) {
         Path dataDir = plugin.getDataFolder().toPath();
         this.worthOverlay = ctx.track(new WorthPacketOverlay(marketService, shopMessages, activeConfig.worthOverlayEnabled()));
         var discovery = new com.aether.shop.plugin.emc.LateRecipeDiscoveryCoordinator(plugin, marketService, dataDir);
@@ -327,7 +351,7 @@ final class ShopBootstrapModules {
         }));
     }
 
-    void startTasks(ModuleContext ctx) {
+    void startTasks(ComponentContext ctx) {
         var sched = ctx.scheduler();
         sched.runAsyncTimer(_ -> {
             if (marketService != null) marketService.flushDirtyState();

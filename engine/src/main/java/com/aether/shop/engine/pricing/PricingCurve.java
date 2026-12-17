@@ -7,14 +7,17 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 import java.util.Set;
 
-public sealed interface PricingCurve permits
-        PricingCurve.ExponentialAmm,
-        PricingCurve.LogisticSigmoid,
-        PricingCurve.Hyperbolic,
-        PricingCurve.FormulaCurve,
-        PricingCurve.Flat,
-        PricingCurve.FloatWindow,
-        PricingCurve.PlayerScaled {
+public interface PricingCurve {
+
+    /** Summary bounds exposed to admin editors and diagnostics without instanceof switches. */
+    record CurveBounds(double baseValue, double minValue, double maxValue) {}
+
+    /** Canonical YAML type identifier for this pricing curve (e.g. {@code EXPONENTIAL_AMM}). */
+    String typeId();
+
+    default CurveBounds editorBounds() {
+        return new CurveBounds(10.0, 1.0, 1000.0);
+    }
 
     /** Optional dynamic context variables for formula and player-scaled curves. */
     record EvalContext(
@@ -97,6 +100,9 @@ public sealed interface PricingCurve permits
             if (!Double.isFinite(elasticityK) || elasticityK < 0.0) throw new IllegalArgumentException("elasticityK < 0");
         }
 
+        @Override public String typeId() { return "EXPONENTIAL_AMM"; }
+        @Override public CurveBounds editorBounds() { return new CurveBounds(baseValue, minValue, maxValue); }
+
         @Override
         public double unitBuyMajor(double stock, double median, EvalContext ctx) {
             double raw = baseValue * Math.exp(-elasticityK * (stock - median) / median);
@@ -124,6 +130,9 @@ public sealed interface PricingCurve permits
             if (!Double.isFinite(maxValue) || maxValue < minValue) throw new IllegalArgumentException("maxValue < minValue");
             if (!Double.isFinite(elasticityK) || elasticityK < 0.0) throw new IllegalArgumentException("elasticityK < 0");
         }
+
+        @Override public String typeId() { return "LOGISTIC_SIGMOID"; }
+        @Override public CurveBounds editorBounds() { return new CurveBounds((minValue + maxValue) * 0.5, minValue, maxValue); }
 
         @Override
         public double unitBuyMajor(double stock, double median, EvalContext ctx) {
@@ -166,6 +175,9 @@ public sealed interface PricingCurve permits
             if (!Double.isFinite(minValue) || minValue <= 0.0) throw new IllegalArgumentException("minValue <= 0");
             if (!Double.isFinite(maxValue) || maxValue < minValue) throw new IllegalArgumentException("maxValue < minValue");
         }
+
+        @Override public String typeId() { return "HYPERBOLIC"; }
+        @Override public CurveBounds editorBounds() { return new CurveBounds(baseValue, minValue, maxValue); }
 
         @Override
         public boolean requiresPositiveStockFloor() {
@@ -232,6 +244,9 @@ public sealed interface PricingCurve permits
                     ? FormulaSpec.compile(maxSellExpression, VARS) : null;
         }
 
+        @Override public String typeId() { return "FORMULA"; }
+        @Override public CurveBounds editorBounds() { return new CurveBounds(baseValue, minValue, maxValue); }
+
         public boolean isStatelessO1() { return statelessO1; }
         public FormulaSpec spec() { return spec; }
         public @Nullable FormulaSpec maxSellSpec() { return maxSellSpec; }
@@ -284,6 +299,9 @@ public sealed interface PricingCurve permits
             if (buyValue > 0.0 && sellValue > buyValue) sellValue = buyValue;
         }
 
+        @Override public String typeId() { return "FLAT"; }
+        @Override public CurveBounds editorBounds() { return new CurveBounds(buyValue, sellValue, buyValue); }
+
         @Override public double unitBuyMajor(double stock, double median, EvalContext ctx) { return buyValue; }
         @Override
         public double integrateMajor(double low, double high, double median, EvalContext ctx) {
@@ -324,6 +342,9 @@ public sealed interface PricingCurve permits
             return minValue + (maxValue - minValue) * u;
         }
 
+        @Override public String typeId() { return "FLOAT_WINDOW"; }
+        @Override public CurveBounds editorBounds() { return new CurveBounds((minValue + maxValue) * 0.5, minValue, maxValue); }
+
         @Override public double unitBuyMajor(double stock, double median, EvalContext ctx) { return sampledPrice(ctx.nowMs()); }
         @Override public double integrateMajor(double low, double high, double median, EvalContext ctx) {
             if (!Double.isFinite(low) || !Double.isFinite(high) || low >= high) return 0.0;
@@ -341,6 +362,9 @@ public sealed interface PricingCurve permits
                 throw new IllegalArgumentException("Invalid PlayerScaled parameters");
             }
         }
+
+        @Override public String typeId() { return "PLAYER_SCALED"; }
+        @Override public CurveBounds editorBounds() { return delegate.editorBounds(); }
 
         private double factor(EvalContext ctx) {
             double players = Math.max(1.0, ctx.onlinePlayers());

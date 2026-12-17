@@ -513,30 +513,12 @@ public final class AdminShopEditor {
             return;
         }
         var spec = def.spec();
-        double baseVal = 10.0, minVal = 1.0, maxVal = 1000.0;
-        switch (spec.curve()) {
-            case PricingCurve.ExponentialAmm c -> { baseVal = c.baseValue(); minVal = c.minValue(); maxVal = c.maxValue(); }
-            case PricingCurve.LogisticSigmoid c -> { baseVal = (c.minValue() + c.maxValue()) * 0.5; minVal = c.minValue(); maxVal = c.maxValue(); }
-            case PricingCurve.Hyperbolic c -> { baseVal = c.baseValue(); minVal = c.minValue(); maxVal = c.maxValue(); }
-            case PricingCurve.Flat c -> { baseVal = c.buyValue(); minVal = c.sellValue(); maxVal = c.buyValue(); }
-            case PricingCurve.PlayerScaled ps -> {
-                if (ps.delegate() instanceof PricingCurve.ExponentialAmm c) { baseVal = c.baseValue(); minVal = c.minValue(); maxVal = c.maxValue(); }
-            }
-            default -> {}
-        }
-        final double initBase = baseVal;
-        final double initMin = minVal;
-        final double initMax = maxVal;
-        String currentCurve = spec.curve().getClass().getSimpleName().toUpperCase(Locale.ROOT);
+        var bounds = spec.curve().editorBounds();
+        final double initBase = bounds.baseValue();
+        final double initMin = bounds.minValue();
+        final double initMax = bounds.maxValue();
         boolean isInline = poolId.startsWith("inline:");
-
-        String curveType = switch (currentCurve) {
-            case "LOGISTICSIGMOID" -> "LOGISTIC_SIGMOID";
-            case "HYPERBOLIC" -> "HYPERBOLIC";
-            case "PLAYERSCALED" -> "PLAYER_SCALED";
-            case "FLAT" -> "FLAT";
-            default -> "EXPONENTIAL_AMM";
-        };
+        String curveType = spec.curve().typeId();
         var vars = new java.util.HashMap<String, Object>(Map.of("pool", poolId, "curve", curveType,
                 "base", initBase, "min", initMin, "max", initMax, "median", spec.baseMedian(),
                 "spread", spec.spreadRate(), "reversion", spec.surplusHalfLifeSec() < 1e8,

@@ -393,27 +393,7 @@ public final class ShopDsl {
             String poolId, String curveName, YamlDocument s,
             double baseVal, double minVal, double maxVal, double k, double spread
     ) {
-        return switch (curveName) {
-            case "LOGISTIC_SIGMOID", "SIGMOID" -> new PricingCurve.LogisticSigmoid(minVal, maxVal, Math.max(0.01, k));
-            case "HYPERBOLIC" -> new PricingCurve.Hyperbolic(baseVal, minVal, maxVal);
-            case "FORMULA" -> new PricingCurve.FormulaCurve(
-                    s.getString("formula", "base"), baseVal, minVal, maxVal, s.getString("max-sell-formula", null));
-            case "FLAT" -> new PricingCurve.Flat(baseVal, s.getDouble("sell-value", baseVal * (1.0 - spread)));
-            case "FLOAT_WINDOW" -> new PricingCurve.FloatWindow(
-                    minVal, maxVal, RotationWindow.parse(s.getString("window-schedule", "4h")), poolId.hashCode());
-            case "PLAYER_SCALED" -> {
-                String delName = s.getString("delegate-curve", "EXPONENTIAL_AMM").trim().toUpperCase(Locale.ROOT);
-                if ("PLAYER_SCALED".equals(delName)) delName = "EXPONENTIAL_AMM";
-                PricingCurve delegate = buildCurve(poolId, delName, s, baseVal, minVal, maxVal, k, spread);
-                double ref = Math.max(1.0, s.getDouble("player-scale.ref-players", s.getDouble("ref-players", 30.0)));
-                double exp = s.getDouble("player-scale.exponent", s.getDouble("exponent", 0.5));
-                double minM = Math.max(0.05, s.getDouble("player-scale.min-mult", s.getDouble("min-mult", 0.5)));
-                double maxM = Math.max(minM, s.getDouble("player-scale.max-mult", s.getDouble("max-mult", 3.0)));
-                boolean scalePrice = s.getBoolean("player-scale.scale-price", s.getBoolean("scale-price", true));
-                yield new PricingCurve.PlayerScaled(delegate, ref, exp, minM, maxM, scalePrice);
-            }
-            default -> new PricingCurve.ExponentialAmm(baseVal, minVal, maxVal, k);
-        };
+        return PricingCurveRegistry.defaults().build(poolId, curveName, s, baseVal, minVal, maxVal, k, spread);
     }
 
     private static Map<String, TemplateSpec> loadTemplates(Path dir, CurrencyRegistry currencies,

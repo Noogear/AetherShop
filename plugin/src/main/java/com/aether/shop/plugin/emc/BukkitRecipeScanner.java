@@ -2,6 +2,7 @@ package com.aether.shop.plugin.emc;
 
 import com.aether.item.CustomItemRegistry;
 import com.aether.item.ItemSignature;
+import com.aether.runtime.PaperMaterials;
 import com.aether.shop.engine.emc.RecipeGraphEngine;
 import com.aether.shop.engine.emc.RecipeGraphEngine.DamageWear;
 import com.aether.shop.engine.emc.RecipeGraphEngine.Input;
@@ -179,7 +180,6 @@ public final class BukkitRecipeScanner {
             case StonecuttingRecipe cutting -> {
                 if (isPresentChoice(cutting.getInputChoice())) slots.add(cutting.getInputChoice());
                 book = "BUILDING";
-                group = nullToEmpty(cutting.getGroup());
             }
             case SmithingTransformRecipe smithing -> {
                 if (isPresentChoice(smithing.getTemplate())) slots.add(smithing.getTemplate());
@@ -342,8 +342,9 @@ public final class BukkitRecipeScanner {
                     .filter(mat -> mat != null && !mat.isAir())
                     .map(mat -> new Option(mat.key().asString(), mat, null)).toList();
             case RecipeChoice.ItemTypeChoice types -> types.itemTypes().resolve(Registry.ITEM).stream()
-                    .filter(type -> type != null && type.asMaterial() != null && !type.asMaterial().isAir())
-                    .map(type -> new Option(type.key().asString(), type.asMaterial(), null)).toList();
+                    .map(type -> type == null ? null : Map.entry(type.key().asString(), PaperMaterials.fromKey(type.key())))
+                    .filter(entry -> entry != null && entry.getValue() != null && !entry.getValue().isAir())
+                    .map(entry -> new Option(entry.getKey(), entry.getValue(), null)).toList();
             case RecipeChoice.ExactChoice exact -> {
                 var result = new ArrayList<Option>();
                 for (ItemStack stack : exact.getChoices()) {
